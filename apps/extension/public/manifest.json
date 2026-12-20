@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "NOVA Wallet",
+  "version": "0.1.0",
+  "description": "A security-first, non-custodial Web3 wallet.",
+  "action": {
+    "default_title": "NOVA Wallet",
+    "default_popup": "index.html"
+  },
+  "permissions": [],
+  "host_permissions": []
+}
