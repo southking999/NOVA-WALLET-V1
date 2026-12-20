@@ -1,5 +1,7 @@
-import { mnemonicToAccount } from "viem/accounts";
-import { sha256, type Hex } from "viem";
+import { HDKey } from "@scure/bip32";
+import { mnemonicToSeedSync } from "@scure/bip39";
+import { privateKeyToAccount } from "viem/accounts";
+import { sha256, toHex, type Hex } from "viem";
 import { isValidRecoveryPhrase } from "./mnemonic";
 import { decryptSecret, type EncryptedSecret } from "./vault";
 
@@ -47,7 +49,7 @@ function hexToBytes(value: string): Uint8Array {
 export function tronHexToBase58(address: string): string {
   const clean = address.replace(/^0x/i, "").toLowerCase();
   if (!/^41[0-9a-f]{40}$/.test(clean)) throw new Error("INVALID_TRON_HEX_ADDRESS");
-  const payload = "0x" + clean;
+  const payload = ("0x" + clean) as Hex;
   const checksum = sha256(sha256(payload)).slice(2, 10);
   const bytes = hexToBytes(clean + checksum);
   let value = 0n;
@@ -132,14 +134,38 @@ export function formatSunAsTrx(amountSun: bigint): string {
   return fraction ? whole.toString() + "." + fraction : whole.toString();
 }
 
+/**
+ * Derives a TRON BIP-44 key using the SLIP-0044 coin type 195.
+ * The BIP-32 seed and temporary HD key buffers are cleared after constructing
+ * the in-memory signing account. The signer itself necessarily retains key
+ * material for the duration of a signing operation; JS cannot guarantee
+ * zeroization of immutable strings or library closures.
+ */
+function tronAccountFromPhrase(phrase: string, addressIndex: number) {
+  const seed = mnemonicToSeedSync(phrase);
+  const root = HDKey.fromMasterSeed(seed);
+  let child: HDKey | undefined;
+  let privateKeyBytes: Uint8Array | undefined;
+  try {
+    child = root.derive("m/44'/195'/0'/0/" + String(addressIndex));
+    const key = child.privateKey;
+    if (!key) throw new Error("TRON_PRIVATE_KEY_UNAVAILABLE");
+    privateKeyBytes = key;
+    return privateKeyToAccount(toHex(key));
+  } finally {
+    privateKeyBytes?.fill(0);
+    child?.wipePrivateData();
+    root.wipePrivateData();
+    seed.fill(0);
+  }
+}
+
 /** Derives the standard TRON mainnet account at m/44'/195'/0'/0/{addressIndex}. */
 export function deriveTronAddress(recoveryPhrase: string, addressIndex = 0): string {
   const phrase = recoveryPhrase.trim().split(/\s+/).join(" ");
   if (!isValidRecoveryPhrase(phrase)) throw new Error("INVALID_RECOVERY_PHRASE");
   if (!Number.isSafeInteger(addressIndex) || addressIndex < 0) throw new Error("INVALID_TRON_ADDRESS_INDEX");
-  const account = mnemonicToAccount(phrase, {
-    path: "m/44'/195'/0'/0/" + String(addressIndex)
-  });
+  const account = tronAccountFromPhrase(phrase, addressIndex);
   return tronHexToBase58(TRON_HEX_PREFIX + account.address.slice(2));
 }
 
@@ -351,7 +377,7 @@ export function inspectUnsignedTronTransfer(args: {
   if (!/^[0-9a-fA-F]{64}$/.test(transaction.txID)) throw new Error("TRON_TXID_INVALID");
   const rawHex = transaction.raw_data_hex.replace(/^0x/i, "");
   const rawBytes = hexToBytes(rawHex);
-  if (sha256("0x" + rawHex).slice(2).toLowerCase() !== transaction.txID.toLowerCase()) {
+  if (sha256(("0x" + rawHex) as Hex).slice(2).toLowerCase() !== transaction.txID.toLowerCase()) {
     throw new Error("TRON_TXID_RAW_DATA_MISMATCH");
   }
   const decoded = parseTransferContract(rawBytes);
@@ -410,9 +436,7 @@ export async function signTronTransfer(args: {
   });
   const addressIndex = args.addressIndex ?? 0;
   if (!Number.isSafeInteger(addressIndex) || addressIndex < 0) throw new Error("INVALID_TRON_ADDRESS_INDEX");
-  const account = mnemonicToAccount(phrase, {
-    path: "m/44'/195'/0'/0/" + String(addressIndex)
-  });
+  const account = tronAccountFromPhrase(phrase, addressIndex);
   const derivedAddress = tronHexToBase58(TRON_HEX_PREFIX + account.address.slice(2));
   if (derivedAddress !== review.from) throw new Error("TRON_SENDER_DERIVATION_MISMATCH");
   const signature = signatureToTronFormat(await account.sign({ hash: ("0x" + review.txID) as Hex }));
