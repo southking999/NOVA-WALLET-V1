@@ -46,6 +46,7 @@ export async function fetchEvmTransactionReceipt({network,transactionHash,fetche
  const groups=new Map<string,Record<string,unknown>[]>();for(const r of receipts){if(typeof r.blockHash!=="string"||typeof r.blockNumber!=="string"||typeof r.status!=="string"||typeof r.gasUsed!=="string")continue;const k=[r.blockHash,r.blockNumber,r.status,r.gasUsed].join(":");groups.set(k,[...(groups.get(k)??[]),r]);}
  const win=[...groups.values()].sort((a,b)=>b.length-a.length)[0];if(!win||win.length<net.minimumAgreement)return null;const r=win[0]!;
  const [blockNumber,status,gasUsed]=[q(r.blockNumber,"EVM_RPC_INVALID_RECEIPT"),q(r.status,"EVM_RPC_INVALID_RECEIPT"),q(r.gasUsed,"EVM_RPC_INVALID_RECEIPT")];
+ if(status!==0n&&status!==1n)throw Error("EVM_RPC_INVALID_RECEIPT_STATUS");
  const heads=await Promise.allSettled(net.rpcUrls.map(url=>rpc(url,"eth_blockNumber",[],fetcher,timeoutMs))),h=heads.flatMap(x=>x.status==="fulfilled"?[q(x.value,"EVM_RPC_INVALID_HEAD")]:[]);
  if(h.length<net.minimumAgreement)return null;const head=h.reduce((a,b)=>a<b?a:b);if(head<blockNumber)return null;
  return {transactionHash,blockNumber,blockHash:r.blockHash as Hex,status:status===1n?"success":"reverted",gasUsed,confirmations:head-blockNumber+1n};
