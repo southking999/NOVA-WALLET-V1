@@ -204,6 +204,84 @@ export function inspectEvmApprovalCall(input: {
 }
 
 
+/**
+ * Reviews the transaction intent before the signing UI.
+ * Native transfers remain an R1 advisory because the receiver identity and
+ * purpose cannot be proven from transaction bytes alone. Contract calls are
+ * delegated to the calldata parser; unknown selectors remain R1, not safe.
+ */
+export interface EvmTransactionInspection {
+  readonly kind: "native-transfer" | ApprovalCallCheck["kind"];
+  readonly transactionType: "native-transfer" | "contract-call";
+  readonly riskLevel: ShieldRiskLevel;
+  readonly isComplete: false;
+  readonly targetAddress: string | null;
+  readonly spenderAddress: string | null;
+  readonly allowance: string | null;
+  readonly summary: string;
+  readonly evidence: readonly string[];
+}
+
+export function inspectEvmTransaction(input: {
+  recipient: string;
+  value: bigint;
+  calldata?: string;
+}): EvmTransactionInspection {
+  const recipient = input.recipient.trim();
+  const calldata = (input.calldata ?? "0x").trim();
+
+  if (!validAddress(recipient)) {
+    return {
+      kind: "invalid",
+      transactionType: "contract-call",
+      riskLevel: "unknown",
+      isComplete: false,
+      targetAddress: null,
+      spenderAddress: null,
+      allowance: null,
+      summary: "无法识别收款目标地址；交易内容尚未得到可靠解析。",
+      evidence: ["签名前必须核对完整收款地址。"]
+    };
+  }
+
+  if (input.value < 0n) {
+    return {
+      kind: "invalid",
+      transactionType: "contract-call",
+      riskLevel: "low",
+      isComplete: false,
+      targetAddress: recipient,
+      spenderAddress: null,
+      allowance: null,
+      summary: "交易金额参数无效，当前解析结果不完整。",
+      evidence: ["Shield 提醒不代替钱包协议校验。"]
+    };
+  }
+
+  if (calldata === "0x" && input.value > 0n) {
+    return {
+      kind: "native-transfer",
+      transactionType: "native-transfer",
+      riskLevel: "low",
+      isComplete: false,
+      targetAddress: recipient,
+      spenderAddress: null,
+      allowance: null,
+      summary: "已识别为 ETH / BNB 原生资产转账（无合约调用数据）。收款地址身份与用途仍无法仅凭交易内容核实。",
+      evidence: [
+        `收款地址：${recipient}`,
+        `原生资产数量（wei）：${input.value.toString()}`,
+        "未证明收款地址属于预期个人、交易所或服务商；请逐字符核对地址。"
+      ]
+    };
+  }
+
+  return {
+    ...inspectEvmApprovalCall({ targetAddress: recipient, calldata }),
+    transactionType: "contract-call"
+  };
+}
+
 export interface Trc20ApprovalCheck {
   readonly kind: "trc20-approve" | "trc20-increase-allowance" | "trc20-decrease-allowance" | "unknown" | "invalid";
   readonly riskLevel: ShieldRiskLevel;
