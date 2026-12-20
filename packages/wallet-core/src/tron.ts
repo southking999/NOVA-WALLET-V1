@@ -211,8 +211,8 @@ function optionalOne(fields: readonly ProtoField[], number: number, wireType: nu
   return found[0];
 }
 
-function assertOnlyFields(fields: readonly ProtoField[], allowed: readonly number[]): void {
-  if (fields.some((field) => !allowed.includes(field.number))) {
+function assertOnlyFields(fields: readonly ProtoField[], allowed: Readonly<Record<number, number>>): void {
+  if (fields.some((field) => allowed[field.number] !== field.wireType)) {
     throw new Error("TRON_TRANSFER_UNSUPPORTED_PROTOBUF_FIELD");
   }
 }
@@ -236,7 +236,7 @@ function parseTransferContract(rawData: Uint8Array): {
   const rawFields = readFields(rawData);
   // Only accept the standard fields used by a plain TRX TransferContract.
   // This prevents unreviewed scripts, memos, permissions or extra operations.
-  assertOnlyFields(rawFields, [1, 3, 4, 8, 11, 14]);
+  assertOnlyFields(rawFields, { 1: 2, 3: 0, 4: 2, 8: 0, 11: 2, 14: 0 });
   const refBlockBytes = bytesField(rawFields, 1);
   const refBlockHash = bytesField(rawFields, 4);
   if (refBlockBytes.length !== 2 || refBlockHash.length !== 8) throw new Error("TRON_TAPOS_REFERENCE_INVALID");
@@ -247,17 +247,17 @@ function parseTransferContract(rawData: Uint8Array): {
   const contracts = rawFields.filter((field) => field.number === 11 && field.wireType === 2);
   if (contracts.length !== 1 || !contracts[0]?.bytes) throw new Error("TRON_TRANSACTION_MUST_HAVE_ONE_CONTRACT");
   const contractFields = readFields(contracts[0].bytes);
-  assertOnlyFields(contractFields, [1, 2]);
+  assertOnlyFields(contractFields, { 1: 0, 2: 2 });
   const contractType = integerField(contractFields, 1);
   if (contractType !== 1n) throw new Error("TRON_CONTRACT_NOT_TRANSFER");
   const anyFields = readFields(bytesField(contractFields, 2));
-  assertOnlyFields(anyFields, [1, 2]);
-  const typeUrl = new TextDecoder("utf-8", { fatal: true }).decode(bytesField(anyFields, 1));
+  assertOnlyFields(anyFields, { 1: 2, 2: 2 });
+  const typeUrl = String.fromCharCode(...bytesField(anyFields, 1));
   if (typeUrl !== "type.googleapis.com/protocol.TransferContract") {
     throw new Error("TRON_TRANSFER_TYPE_URL_INVALID");
   }
   const transferFields = readFields(bytesField(anyFields, 2));
-  assertOnlyFields(transferFields, [1, 2, 3]);
+  assertOnlyFields(transferFields, { 1: 2, 2: 2, 3: 0 });
   const ownerBytes = bytesField(transferFields, 1);
   const toBytes = bytesField(transferFields, 2);
   if (ownerBytes.length !== 21 || ownerBytes[0] !== 0x41 || toBytes.length !== 21 || toBytes[0] !== 0x41) {
@@ -298,7 +298,10 @@ function parseJsonRawData(
   if (!raw || typeof raw !== "object") throw new Error("TRON_RAW_DATA_MISSING");
   const allowedRawKeys = ["ref_block_bytes", "ref_block_num", "ref_block_hash", "expiration", "contract", "timestamp"];
   if (Object.keys(raw).some((key) => !allowedRawKeys.includes(key))) throw new Error("TRON_RAW_DATA_UNREVIEWED_FIELD");
-  if (decoded.refBlockNum !== null && Number(raw.ref_block_num) !== decoded.refBlockNum) {
+  if (
+    (decoded.refBlockNum !== null && Number(raw.ref_block_num) !== decoded.refBlockNum) ||
+    (decoded.refBlockNum === null && raw.ref_block_num !== undefined)
+  ) {
     throw new Error("TRON_JSON_PROTOBUF_MISMATCH");
   }
   const contracts = raw.contract;
