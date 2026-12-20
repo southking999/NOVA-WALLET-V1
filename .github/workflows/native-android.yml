@@ -65,7 +65,9 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android SDK packages
-        run: sdkmanager --install "platforms;android-37" "build-tools;36.0.0"
+        run: |
+          sdkmanager --list | grep -E "platforms;android-|build-tools;" | tail -n 40
+          sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
