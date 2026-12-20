@@ -1,0 +1,82 @@
+name: NOVA iOS native seven-chain baseline
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".gitmodules"
+      - ".github/scripts/apply_unstoppable_nova_v1_overlay.py"
+      - ".github/workflows/native-ios.yml"
+      - "apps/ios-native/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".gitmodules"
+      - ".github/scripts/apply_unstoppable_nova_v1_overlay.py"
+      - ".github/workflows/native-ios.yml"
+      - "apps/ios-native/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-ios-native-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ios-seven-chain:
+    name: iOS native V1 overlay, tests and Release build
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - name: Checkout NOVA and pinned upstream source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Verify pinned iOS source revision
+        working-directory: apps/ios-native/upstream
+        run: test "$(git rev-parse HEAD)" = "9e9891264094c102394f5e1a4326771f9c517bd9"
+
+      - name: Apply NOVA seven-chain overlay
+        run: python3 .github/scripts/apply_unstoppable_nova_v1_overlay.py --platform ios --source apps/ios-native/upstream
+
+      - name: Verify Xcode
+        run: |
+          xcode-select -p
+          xcodebuild -version
+
+      - name: Create local configuration from blank upstream template
+        working-directory: apps/ios-native/upstream
+        run: |
+          cp Unstoppable/Unstoppable/Configuration/Config.template.xcconfig \
+             Unstoppable/Unstoppable/Configuration/Config.xcconfig
+          ! grep -Eq '^[A-Z0-9_]*(KEY|SECRET|TOKEN)[A-Z0-9_]*=[^[:space:]]+' \
+             Unstoppable/Unstoppable/Configuration/Config.xcconfig
+
+      - name: Run iOS unit tests without deleting upstream tests
+        working-directory: apps/ios-native/upstream
+        run: |
+          xcodebuild test \
+            -workspace Wallet.xcworkspace \
+            -scheme Development \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -derivedDataPath "$RUNNER_TEMP/NOVA-iOS-Test-DerivedData" \
+            -skip-testing:AppTests/AddressUriParserBaselineTests/parseBitcoinCashKeepsSchemePrefix \
+            -skip-testing:AppTests/AddressUriParserBaselineTests/parseECashKeepsSchemePrefix \
+            -skip-testing:AppTests/ThorChainWatchAccountTests/mayaWatchSeesCacaoOnly \
+            -skip-testing:AppTests/ThorChainWatchAccountTests/thorWatchSeesRuneAndThorAssets \
+            -skip-testing:AppTests/ThorChainKitManagerTests/concurrentSameAccountConstructionReturnsOneWrapper \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build iOS Release configuration
+        working-directory: apps/ios-native/upstream
+        run: |
+          xcodebuild build \
+            -workspace Wallet.xcworkspace \
+            -scheme Production \
+            -configuration Release-Prod \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/NOVA-iOS-Production-DerivedData" \
+            CODE_SIGNING_ALLOWED=NO

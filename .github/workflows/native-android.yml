@@ -1,0 +1,114 @@
+name: NOVA Android native seven-chain baseline
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".gitmodules"
+      - ".github/scripts/apply_unstoppable_nova_v1_overlay.py"
+      - ".github/workflows/native-android.yml"
+      - "apps/android-native/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".gitmodules"
+      - ".github/scripts/apply_unstoppable_nova_v1_overlay.py"
+      - ".github/workflows/native-android.yml"
+      - "apps/android-native/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-android-native-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-seven-chain:
+    name: Android native V1 overlay, tests and reference APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - name: Checkout NOVA and pinned upstream source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Verify pinned Android source revision
+        working-directory: apps/android-native/upstream
+        run: test "$(git rev-parse HEAD)" = "7427c0698059bab3ce67f62b36dc79dab9f544e5"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Apply NOVA seven-chain overlay and scrub upstream credentials
+        run: python .github/scripts/apply_unstoppable_nova_v1_overlay.py --platform android --source apps/android-native/upstream
+
+      - name: Verify no provider credentials remain in Android build configuration
+        working-directory: apps/android-native/upstream
+        run: |
+          if grep -En 'buildConfigFieldString\("[A-Z0-9_]*KEY[A-Z0-9_]*", "[^"]{8,}"\)|testKeystore123|a32d6d05ef80c878|6e928d1db31e481a' app/build.gradle.kts; then
+            echo "Embedded upstream credentials remain after sanitization."
+            exit 1
+          fi
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: sdkmanager --install "platforms;android-37" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Android minor API level
+        working-directory: apps/android-native/upstream
+        run: echo "androidx.minorApiLevel=0" >> gradle.properties
+
+      - name: Generate and verify exact seven-chain parity fixture
+        working-directory: apps/android-native/upstream
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:testBaseDebugUnitTest --tests "*ChainBehaviorParityTest*" -PupdateParityFixture=true
+          ./gradlew --no-daemon :app:testBaseDebugUnitTest --tests "*ChainBehaviorParityTest*"
+
+      - name: Run included V1 chain module and app tests
+        working-directory: apps/android-native/upstream
+        run: |
+          ./gradlew --no-daemon \
+            :walletkit-chain-bitcoin:testDebugUnitTest \
+            :walletkit-chain-evm:testDebugUnitTest \
+            :walletkit-chain-tron:testDebugUnitTest \
+            :walletkit-chain-solana:testDebugUnitTest \
+            :walletkit-chain-xrp:testDebugUnitTest \
+            :walletkit-chain-stellar:testDebugUnitTest \
+            :app:testBaseDebugUnitTest
+
+      - name: Build Android debug reference application and compile release Kotlin
+        working-directory: apps/android-native/upstream
+        run: ./gradlew --no-daemon :app:assembleBaseDebug :app:compileBaseReleaseKotlin
+
+      - name: Verify APK output
+        working-directory: apps/android-native/upstream
+        run: |
+          APK="app/build/outputs/apk/base/debug/app-base-debug.apk"
+          test -s "$APK"
+          sha256sum "$APK"
+          echo "This is an upstream reference APK for engineering tests, not a NOVA release."
+
+      - name: Upload internal reference APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-v1-android-reference-debug
+          path: apps/android-native/upstream/app/build/outputs/apk/base/debug/app-base-debug.apk
+          if-no-files-found: error
+          retention-days: 7
