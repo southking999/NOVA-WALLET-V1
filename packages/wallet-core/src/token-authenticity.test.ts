@@ -274,20 +274,5 @@ describe("NOVA Shield official token identity", () => {
     expect(verification.status).toBe("verified-live");
   });
 
-  
-        identity: token.identity
-      });
-      const verification = verifyOfficialTokenOnChain(assessment, {
-        network: token.network,
-        identity: token.identity,
-        accountExists: true,
-        codePresent: true,
-        decimals: 6,
-        symbol: "USDC",
-        observedAt: new Date().toISOString()
-      });
-      expect(verification.status, assetId).toBe("verified-live");
-    }
-  });
 
 });

@@ -182,8 +182,6 @@ describe("Ethereum Mainnet multi-provider account read", () => {
     expect(formatEvmNativeBalance(0n)).toBe("0");
   });
 
-    })).rejects.toThrow("EVM_RPC_CHAIN_MISMATCH");
-  });
 
   it("exposes only explicitly configured production mainnet identities", () => {
     expect(Object.keys(EVM_NETWORKS)).toEqual(["ethereum-mainnet", "bsc-mainnet"]);
