@@ -1,6 +1,6 @@
 # NOVA Wallet V1
 
-NOVA Wallet is an open-source, non-custodial multi-chain wallet project. This repository is the clean V1 workspace for the wallet and its wallet-safety components.
+NOVA Wallet is a public development project for a non-custodial multi-chain wallet. This repository is the clean V1 workspace for the wallet and its wallet-safety components.
 
 ## V1 network scope
 
@@ -23,7 +23,7 @@ This repository is an early development preview, not a production-ready wallet.
 - The project contains an Android-first Expo/React Native prototype and initial wallet-core modules.
 - Web and browser-extension clients are scaffolds.
 - The seven networks are the target scope; complete end-to-end account, transaction construction, local signing, broadcasting, and history support across all seven networks has not been established.
-- Native Android and iOS baseline builds and release validation have not yet been demonstrated by this repository.
+- Pinned Android and iOS upstream source references are included as Git submodules; their NOVA overlays and native validation are engineering baselines, not NOVA release builds.
 - Do not use this preview to store or transact real funds.
 
 Features that are incomplete, unavailable, or not verified must remain clearly identified as such in the application.
@@ -40,9 +40,9 @@ Features that are incomplete, unavailable, or not verified must remain clearly i
 
 The repository is organized as a TypeScript workspace with client applications and shared wallet-core packages. Consult each package manifest for its available scripts. Build and test status should be taken from actual CI results, not inferred from source files.
 
-## Open-source and third-party notices
+## Licensing and third-party notices
 
-NOVA-authored code and third-party components may have different licensing terms. Preserve all upstream copyright and license notices when modifying or redistributing third-party code. A repository-wide license will be added only after the licensing review is complete.
+The NOVA-authored code in this repository has not yet been assigned a repository-wide open-source license. Public visibility alone does not grant blanket redistribution rights. The project owner must confirm the license before reuse or redistribution. Preserve all upstream copyright and license notices when modifying or redistributing third-party code.
 
 ## Responsible disclosure
 

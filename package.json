@@ -1,5 +1,5 @@
 {
-  "name": "nova-ecosystem",
+  "name": "nova-wallet-v1",
   "private": true,
   "version": "0.1.0",
   "packageManager": "pnpm@10.34.10",
