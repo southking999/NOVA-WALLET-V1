@@ -211,7 +211,7 @@ describe("TRON mainnet RPC lifecycle", () => {
         signature: ["11".repeat(65)]
       },
       expectedTransactionId: id,
-      rpc: { fetcher }
+      rpc: { fetcher, apiKey: "test-key" }
     });
     expect(result.acceptedByNode).toBe(true);
     expect(result.transactionId).toBe(id);
