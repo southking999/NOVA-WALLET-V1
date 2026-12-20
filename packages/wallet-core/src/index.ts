@@ -13,3 +13,4 @@ export * from "./token-receipt-scanner";
 export * from "./evm-read";
 export * from "./chain-catalog";
 export * from "./shield-policy";
+export * from "./evm-signing";
