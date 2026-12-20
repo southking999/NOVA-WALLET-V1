@@ -26,12 +26,25 @@ export interface TronAccountSnapshot {
   readonly energyRemaining: bigint;
   readonly checkedAt: string;
 }
+export type TronBandwidthPaymentSource =
+  | "staked"
+  | "free"
+  | "burn"
+  | "activation-staked"
+  | "activation-burn";
+
 export interface TronTransferFeeEstimate {
   readonly estimatedTransactionBytes: number;
+  /** Largest single quota; free + staked are never summed for payment. */
   readonly availableBandwidth: bigint;
+  readonly freeBandwidthRemaining: bigint;
+  readonly stakedBandwidthRemaining: bigint;
   readonly bandwidthShortfall: bigint;
+  readonly bandwidthPaymentSource: TronBandwidthPaymentSource;
   readonly bandwidthFeePerByteSun: bigint | null;
-  readonly estimatedBandwidthFeeSun: bigint | null;
+  readonly estimatedBandwidthFeeSun: bigint;
+  readonly estimatedAccountActivationFeeSun: bigint;
+  readonly estimatedTotalFeeSun: bigint;
   readonly recipientActivated: boolean;
   readonly activationFeeParameterSun: bigint | null;
   readonly note: string;
@@ -212,6 +225,110 @@ async function fetchChainParameters(options: ReturnType<typeof validateOptions>)
   return values;
 }
 
+/**
+ * Applies TRON mainnet Bandwidth payment order exactly:
+ * - For an already activated recipient, one quota (staked OR free) must cover
+ *   the complete serialized transaction; quotas are not combined.
+ * - A direct TransferContract to an unactivated recipient uses the special
+ *   account-creation rule: staked/delegated Bandwidth must cover the full
+ *   transaction × activation multiplier, otherwise the fixed getCreateAccountFee
+ *   applies. Free Bandwidth cannot cover this special path.
+ * - Dynamic parameters are read from the node; missing values are not guessed.
+ */
+export function estimateTronTransferFee(input: {
+  readonly transactionBytes: number;
+  readonly freeBandwidthRemaining: bigint;
+  readonly stakedBandwidthRemaining: bigint;
+  readonly recipientActivated: boolean;
+  readonly getTransactionFeeSun: bigint | null;
+  readonly getCreateNewAccountFeeSun: bigint | null;
+  readonly getCreateAccountFeeSun: bigint | null;
+  readonly getCreateNewAccountBandwidthRate: bigint | null;
+}): TronTransferFeeEstimate {
+  if (!Number.isSafeInteger(input.transactionBytes) || input.transactionBytes <= 0) {
+    throw new Error("TRON_TRANSACTION_SIZE_INVALID");
+  }
+  for (const value of [
+    input.freeBandwidthRemaining,
+    input.stakedBandwidthRemaining
+  ]) {
+    if (value < 0n) throw new Error("TRON_RESOURCE_INVALID");
+  }
+  const bytes = BigInt(input.transactionBytes);
+  const availableBandwidth = input.freeBandwidthRemaining > input.stakedBandwidthRemaining
+    ? input.freeBandwidthRemaining
+    : input.stakedBandwidthRemaining;
+  let bandwidthShortfall = 0n;
+  let bandwidthPaymentSource: TronBandwidthPaymentSource;
+  let estimatedBandwidthFeeSun = 0n;
+  let estimatedAccountActivationFeeSun = 0n;
+  let activationFeeParameterSun = input.getCreateNewAccountFeeSun;
+
+  if (input.recipientActivated) {
+    if (input.stakedBandwidthRemaining >= bytes) {
+      bandwidthPaymentSource = "staked";
+    } else if (input.freeBandwidthRemaining >= bytes) {
+      bandwidthPaymentSource = "free";
+    } else {
+      bandwidthPaymentSource = "burn";
+      bandwidthShortfall = bytes;
+      if (input.getTransactionFeeSun === null) {
+        throw new Error("TRON_BANDWIDTH_FEE_UNKNOWN");
+      }
+      estimatedBandwidthFeeSun = bytes * input.getTransactionFeeSun;
+    }
+  } else {
+    if (input.getCreateNewAccountFeeSun === null) {
+      throw new Error("TRON_ACCOUNT_ACTIVATION_FEE_UNKNOWN");
+    }
+    if (input.getCreateNewAccountBandwidthRate === null) {
+      throw new Error("TRON_ACCOUNT_ACTIVATION_BANDWIDTH_RATE_UNKNOWN");
+    }
+    estimatedAccountActivationFeeSun = input.getCreateNewAccountFeeSun;
+    const requiredStakedBandwidth = bytes * input.getCreateNewAccountBandwidthRate;
+    if (input.stakedBandwidthRemaining >= requiredStakedBandwidth) {
+      bandwidthPaymentSource = "activation-staked";
+    } else {
+      bandwidthPaymentSource = "activation-burn";
+      bandwidthShortfall = requiredStakedBandwidth > input.stakedBandwidthRemaining
+        ? requiredStakedBandwidth - input.stakedBandwidthRemaining
+        : 0n;
+      if (input.getCreateAccountFeeSun === null) {
+        throw new Error("TRON_ACCOUNT_ACTIVATION_BANDWIDTH_FEE_UNKNOWN");
+      }
+      estimatedBandwidthFeeSun = input.getCreateAccountFeeSun;
+    }
+    if (activationFeeParameterSun === 0n) {
+      // A zero-value parameter is still a known value; it is not treated as missing.
+      activationFeeParameterSun = 0n;
+    }
+  }
+
+  return {
+    estimatedTransactionBytes: input.transactionBytes,
+    availableBandwidth,
+    freeBandwidthRemaining: input.freeBandwidthRemaining,
+    stakedBandwidthRemaining: input.stakedBandwidthRemaining,
+    bandwidthShortfall,
+    bandwidthPaymentSource,
+    bandwidthFeePerByteSun: input.getTransactionFeeSun,
+    estimatedBandwidthFeeSun,
+    estimatedAccountActivationFeeSun,
+    estimatedTotalFeeSun: estimatedBandwidthFeeSun + estimatedAccountActivationFeeSun,
+    recipientActivated: input.recipientActivated,
+    activationFeeParameterSun,
+    note: input.recipientActivated
+      ? bandwidthPaymentSource === "burn"
+        ? "免费带宽与质押带宽均不足以各自覆盖整笔交易；按当前 getTransactionFee 对整笔交易估算燃烧 TRX。两种额度不会相加抵扣。"
+        : bandwidthPaymentSource === "staked"
+          ? "质押/代理带宽单独足以覆盖整笔交易，预计不燃烧带宽费。"
+          : "免费带宽单独足以覆盖整笔交易，预计不燃烧带宽费。"
+      : bandwidthPaymentSource === "activation-staked"
+        ? "收款账户未激活：预计支付动态账户创建费；质押/代理带宽单独足以覆盖特殊激活带宽需求，免费带宽不参与此规则。"
+        : "收款账户未激活：预计支付动态账户创建费及 getCreateAccountFee 固定费用；免费带宽不参与特殊激活计费。"
+  };
+}
+
 /** Reads the live TRON mainnet account balance and resource counters. */
 export async function fetchTronAccountSnapshot(
   address: string,
@@ -275,35 +392,33 @@ export async function prepareTronTransfer(args: {
   const account = parseAccountSnapshot(from, senderAccount, senderResources);
   if (account.balanceSun < args.amountSun) throw new Error("TRON_INSUFFICIENT_BALANCE");
   const estimatedBytes = estimatedSerializedTransactionBytes(review.rawDataHex);
-  const availableBandwidth = account.freeBandwidthRemaining + account.stakedBandwidthRemaining;
-  const bandwidthShortfall = BigInt(estimatedBytes) > availableBandwidth
-    ? BigInt(estimatedBytes) - availableBandwidth : 0n;
+  const freeBandwidthRemaining = account.freeBandwidthRemaining;
+  const stakedBandwidthRemaining = account.stakedBandwidthRemaining;
   const feePerByte = parameters.get("getTransactionFee") ?? null;
-  const activationFee = parameters.get("getCreateNewAccountFeeInSystemContract") ?? null;
-  const estimatedFee = bandwidthShortfall === 0n
-    ? 0n : feePerByte === null ? null : bandwidthShortfall * feePerByte;
+  const activationFee =
+    parameters.get("getCreateNewAccountFeeInSystemContract") ??
+    parameters.get("getCreateAccountFee") ??
+    null;
+  const accountCreateBandwidthFee = parameters.get("getCreateAccountFee") ?? null;
+  const activationBandwidthRate = parameters.get("getCreateNewAccountBandwidthRate") ?? null;
   const recipientActivated = typeof receiverAccount.address === "string" &&
     normalizeTronAddress(receiverAccount.address) === to;
-  const knownActivationFee = !recipientActivated ? activationFee ?? 0n : 0n;
-  if (estimatedFee !== null &&
-      account.balanceSun < args.amountSun + estimatedFee + knownActivationFee) {
-    throw new Error("TRON_INSUFFICIENT_BALANCE_FOR_AMOUNT_AND_KNOWN_FEE");
+  const feeEstimate = estimateTronTransferFee({
+    transactionBytes: estimatedBytes,
+    freeBandwidthRemaining,
+    stakedBandwidthRemaining,
+    recipientActivated,
+    getTransactionFeeSun: feePerByte,
+    getCreateNewAccountFeeSun: activationFee,
+    getCreateAccountFeeSun: accountCreateBandwidthFee,
+    getCreateNewAccountBandwidthRate: activationBandwidthRate
+  });
+  if (account.balanceSun < args.amountSun + feeEstimate.estimatedTotalFeeSun) {
+    throw new Error("TRON_INSUFFICIENT_BALANCE_FOR_AMOUNT_AND_FEE");
   }
   return {
     network: "tron-mainnet", transaction, review, account,
-    feeEstimate: {
-      estimatedTransactionBytes: estimatedBytes,
-      availableBandwidth, bandwidthShortfall,
-      bandwidthFeePerByteSun: feePerByte,
-      estimatedBandwidthFeeSun: estimatedFee,
-      recipientActivated,
-      activationFeeParameterSun: activationFee,
-      note: !recipientActivated
-        ? "收款账户尚未激活；创建账户可能产生额外费用或资源消耗，本估算不包含未知的激活费用。签名前必须再次核对最终费用与交易内容。"
-        : estimatedFee === null
-          ? "当前节点未提供可用的带宽费参数；费用无法可靠估算，签名前不得把费用当作零。"
-          : "仅按当前带宽余额与 getTransactionFee 参数估算带宽费用；最终实际费用以链上固化回执为准。"
-    },
+    feeEstimate,
     preparedAt: new Date().toISOString()
   };
 }
