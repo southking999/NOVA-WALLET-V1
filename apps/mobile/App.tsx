@@ -49,8 +49,8 @@ function loadTetherLogoFingerprints(): Promise<readonly string[]> {
 
 const chainPresentation: Record<NovaAssetSymbol, { name: string; color: string; amount: string }> = {
   BTC: { name: "Bitcoin Mainnet", color: "#E5A33A", amount: "Native module selected · NOVA verification pending" },
-  ETH: { name: "Ethereum Mainnet", color: "#627EEA", amount: "Read-only real mainnet balance · transactions disabled" },
-  BNB: { name: "BNB Smart Chain Mainnet", color: "#F0B90B", amount: "EVM module selected · NOVA verification pending" },
+  ETH: { name: "Ethereum Mainnet", color: "#627EEA", amount: "Native ETH transfer flow integrated · awaiting acceptance" },
+  BNB: { name: "BNB Smart Chain Mainnet", color: "#F0B90B", amount: "Native BNB transfer flow integrated · awaiting acceptance" },
   TRX: { name: "TRON Mainnet", color: "#E84142", amount: "Native module selected · NOVA verification pending" },
   XRP: { name: "XRP Ledger Mainnet", color: "#2A7DE1", amount: "Native module selected · NOVA verification pending" },
   SOL: { name: "Solana Mainnet", color: "#8A6BE8", amount: "Native module selected · NOVA verification pending" },
@@ -308,7 +308,7 @@ export default function App() {
   const renderAssets = () => (
     <View style={styles.card}>
       <Text style={styles.sectionTitle}>Account & Receive</Text>
-      <Text style={styles.muted}>NOVA currently reads the native ETH balance from a public Ethereum RPC. This screen does not sign or broadcast transactions.</Text>
+      <Text style={styles.muted}>本页读取真实 ETH 主网余额。发送页已接入 ETH / BNB 原生币交易准备、本地签名和广播流程，仍处于开发预览验收阶段。</Text>
       <View style={styles.networkPicker}>
         <View style={[styles.networkChoice, styles.networkChoiceActive]}>
           <Text style={[styles.networkChoiceTitle, styles.networkChoiceTitleActive]}>Ethereum Mainnet</Text>
@@ -317,7 +317,7 @@ export default function App() {
       </View>
       <View style={styles.mainnetWarning}>
         <Text style={styles.mainnetWarningTitle}>Ethereum 主网 · 真实资产网络</Text>
-        <Text style={styles.mainnetWarningText}>当前开发预览只读取真实主网余额和区块信息，尚未开放主网转账、签名或广播。正式真钱验收必须等交易安全流程和独立审查完成后进行；请勿现在向该开发预览钱包存入真钱。</Text>
+        <Text style={styles.mainnetWarningText}>当前仅 ETH / BNB 原生币转账流程已接入开发预览。尚未完成真机、独立安全审查及商业上线验收；请勿向此预览版本存入真钱。</Text>
       </View>
       <View style={styles.balancePanel}>
         <Text style={styles.cardLabel}>{EVM_NETWORKS[evmNetwork].label.toUpperCase()} · ETH</Text>
