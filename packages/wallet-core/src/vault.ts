@@ -1,13 +1,25 @@
+import { gcm } from "@noble/ciphers/aes";
+import { pbkdf2Async } from "@noble/hashes/pbkdf2";
+import { sha256 } from "@noble/hashes/sha256";
+import { secureRandomBytes } from "./random";
+
 /**
- * Browser-compatible encrypted secret container.
+ * Browser/mobile-compatible local secret envelope.
  *
- * This is a cryptographic primitive, not a complete wallet or audited key vault.
- * Callers must keep the password and plaintext in memory only as long as needed.
+ * AES-256-GCM and PBKDF2-HMAC-SHA-256 are implemented with Noble's audited
+ * JavaScript primitives so Expo SDK 52 does not need a mismatched native
+ * Nitro/WebCrypto shim. Mobile randomness is supplied by expo-crypto in
+ * random.native.ts; browser/extension randomness comes from Web Crypto.
+ *
+ * This is a local encryption primitive, not a hardware-backed wallet vault
+ * or an independent security audit.
  */
 const FORMAT = "nova-vault-v1" as const;
 const PBKDF2_ITERATIONS = 310_000;
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
+const KEY_BYTES = 32;
+const AUTH_TAG_BYTES = 16;
 
 export interface EncryptedSecret {
   readonly format: typeof FORMAT;
@@ -19,12 +31,6 @@ export interface EncryptedSecret {
   readonly ciphertext: string;
 }
 
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  const copy = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(copy).set(bytes);
-  return copy;
-}
-
 function toBase64(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -32,56 +38,40 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 function fromBase64(value: string): Uint8Array {
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    throw new Error("INVALID_VAULT_ENCODING");
+  }
   const binary = atob(value);
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-function assertCryptoAvailable(): Crypto {
-  if (!globalThis.crypto?.subtle || !globalThis.crypto.getRandomValues) {
-    throw new Error("WEB_CRYPTO_UNAVAILABLE");
-  }
-  return globalThis.crypto;
+function associatedData(): Uint8Array {
+  return new TextEncoder().encode(FORMAT);
 }
 
-async function deriveKey(password: string, salt: Uint8Array): Promise<CryptoKey> {
+async function deriveKey(password: string, salt: Uint8Array): Promise<Uint8Array> {
   if (!password) throw new Error("PASSWORD_REQUIRED");
-  const cryptoApi = assertCryptoAvailable();
   const passwordBytes = new TextEncoder().encode(password);
   try {
-    const material = await cryptoApi.subtle.importKey(
-      "raw",
-      toArrayBuffer(passwordBytes),
-      "PBKDF2",
-      false,
-      ["deriveKey"]
-    );
-    return await cryptoApi.subtle.deriveKey(
-      { name: "PBKDF2", hash: "SHA-256", salt: toArrayBuffer(salt), iterations: PBKDF2_ITERATIONS },
-      material,
-      { name: "AES-GCM", length: 256 },
-      false,
-      ["encrypt", "decrypt"]
-    );
+    return await pbkdf2Async(sha256, passwordBytes, salt, {
+      c: PBKDF2_ITERATIONS,
+      dkLen: KEY_BYTES,
+      asyncTick: 8
+    });
   } finally {
     passwordBytes.fill(0);
   }
 }
 
-/** Encrypts local secret text. Never send the returned envelope to a server by default. */
+/** Encrypts local secret text; the encrypted envelope must never be uploaded by default. */
 export async function encryptSecret(plaintext: string, password: string): Promise<EncryptedSecret> {
   if (!plaintext) throw new Error("SECRET_REQUIRED");
-  const cryptoApi = assertCryptoAvailable();
-  const salt = cryptoApi.getRandomValues(new Uint8Array(SALT_BYTES));
-  const iv = cryptoApi.getRandomValues(new Uint8Array(IV_BYTES));
+  const salt = await secureRandomBytes(SALT_BYTES);
+  const iv = await secureRandomBytes(IV_BYTES);
   const key = await deriveKey(password, salt);
   const encoded = new TextEncoder().encode(plaintext);
-
   try {
-    const ciphertext = await cryptoApi.subtle.encrypt(
-      { name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: toArrayBuffer(new TextEncoder().encode(FORMAT)) },
-      key,
-      toArrayBuffer(encoded)
-    );
+    const ciphertext = gcm(key, iv, associatedData()).encrypt(encoded);
     return {
       format: FORMAT,
       kdf: "PBKDF2-SHA-256",
@@ -89,16 +79,20 @@ export async function encryptSecret(plaintext: string, password: string): Promis
       cipher: "AES-256-GCM",
       salt: toBase64(salt),
       iv: toBase64(iv),
-      ciphertext: toBase64(new Uint8Array(ciphertext))
+      ciphertext: toBase64(ciphertext)
     };
   } finally {
+    key.fill(0);
     encoded.fill(0);
+    salt.fill(0);
+    iv.fill(0);
   }
 }
 
-/** Decrypts only a supported NOVA envelope; authentication failures are not suppressed. */
+/** Decrypts only the exact supported format; authentication errors are propagated. */
 export async function decryptSecret(envelope: EncryptedSecret, password: string): Promise<string> {
   if (
+    !envelope ||
     envelope.format !== FORMAT ||
     envelope.kdf !== "PBKDF2-SHA-256" ||
     envelope.iterations !== PBKDF2_ITERATIONS ||
@@ -110,20 +104,19 @@ export async function decryptSecret(envelope: EncryptedSecret, password: string)
   const salt = fromBase64(envelope.salt);
   const iv = fromBase64(envelope.iv);
   const ciphertext = fromBase64(envelope.ciphertext);
-  if (salt.length !== SALT_BYTES || iv.length !== IV_BYTES || ciphertext.length < 16) {
+  if (salt.length !== SALT_BYTES || iv.length !== IV_BYTES || ciphertext.length < AUTH_TAG_BYTES) {
     throw new Error("INVALID_VAULT_ENVELOPE");
   }
-
   const key = await deriveKey(password, salt);
-  const plaintext = await assertCryptoAvailable().subtle.decrypt(
-    { name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: toArrayBuffer(new TextEncoder().encode(FORMAT)) },
-    key,
-    toArrayBuffer(ciphertext)
-  );
-  const bytes = new Uint8Array(plaintext);
+  let plaintextBytes: Uint8Array | undefined;
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    plaintextBytes = gcm(key, iv, associatedData()).decrypt(ciphertext);
+    return new TextDecoder("utf-8", { fatal: true }).decode(plaintextBytes);
   } finally {
-    bytes.fill(0);
+    key.fill(0);
+    salt.fill(0);
+    iv.fill(0);
+    ciphertext.fill(0);
+    plaintextBytes?.fill(0);
   }
 }
