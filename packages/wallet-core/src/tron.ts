@@ -25,6 +25,7 @@ export interface TronTransferReview {
   readonly rawDataHex: string;
   readonly refBlockBytes: string;
   readonly refBlockHash: string;
+  readonly refBlockNum: number | null;
 }
 
 /** Converts bytes to lower-case hex without relying on Buffer or Node APIs. */
@@ -40,10 +41,6 @@ function hexToBytes(value: string): Uint8Array {
     result[i / 2] = Number.parseInt(clean.slice(i, i + 2), 16);
   }
   return result;
-}
-
-function sha256Hex(value: string): string {
-  return sha256(("0x" + value.replace(/^0x/i, "")) as Hex).slice(2).toLowerCase();
 }
 
 /** Base58Check encodes a 21-byte TRON mainnet payload (0x41 + 20-byte account). */
@@ -245,6 +242,8 @@ function parseTransferContract(rawData: Uint8Array): {
   if (refBlockBytes.length !== 2 || refBlockHash.length !== 8) throw new Error("TRON_TAPOS_REFERENCE_INVALID");
   const timestamp = integerField(rawFields, 14);
   const expiration = integerField(rawFields, 8);
+  const refBlockNumField = optionalOne(rawFields, 3, 0);
+  const refBlockNum = refBlockNumField?.integer ?? null;
   const contracts = rawFields.filter((field) => field.number === 11 && field.wireType === 2);
   if (contracts.length !== 1 || !contracts[0]?.bytes) throw new Error("TRON_TRANSACTION_MUST_HAVE_ONE_CONTRACT");
   const contractFields = readFields(contracts[0].bytes);
@@ -278,7 +277,8 @@ function parseTransferContract(rawData: Uint8Array): {
     timestamp: Number(timestamp),
     expiration: Number(expiration),
     refBlockBytes: bytesToHex(refBlockBytes),
-    refBlockHash: bytesToHex(refBlockHash)
+    refBlockHash: bytesToHex(refBlockHash),
+    refBlockNum: refBlockNum === null ? null : Number(refBlockNum)
   };
 }
 
@@ -296,13 +296,24 @@ function parseJsonRawData(
 ): void {
   const raw = transaction.raw_data;
   if (!raw || typeof raw !== "object") throw new Error("TRON_RAW_DATA_MISSING");
+  const allowedRawKeys = ["ref_block_bytes", "ref_block_num", "ref_block_hash", "expiration", "contract", "timestamp"];
+  if (Object.keys(raw).some((key) => !allowedRawKeys.includes(key))) throw new Error("TRON_RAW_DATA_UNREVIEWED_FIELD");
+  if (decoded.refBlockNum !== null && Number(raw.ref_block_num) !== decoded.refBlockNum) {
+    throw new Error("TRON_JSON_PROTOBUF_MISMATCH");
+  }
   const contracts = raw.contract;
   if (!Array.isArray(contracts) || contracts.length !== 1) throw new Error("TRON_TRANSACTION_MUST_HAVE_ONE_CONTRACT");
   const contract = contracts[0] as Record<string, unknown>;
+  if (Object.keys(contract).some((key) => !["type", "parameter"].includes(key))) throw new Error("TRON_CONTRACT_UNREVIEWED_FIELD");
   if (contract.type !== "TransferContract") throw new Error("TRON_CONTRACT_NOT_TRANSFER");
   const parameter = contract.parameter as Record<string, unknown> | undefined;
-  const value = parameter?.value as Record<string, unknown> | undefined;
-  if (!value) throw new Error("TRON_TRANSFER_PARAMETERS_MISSING");
+  if (!parameter || Object.keys(parameter).some((key) => !["type_url", "value"].includes(key))) {
+    throw new Error("TRON_TRANSFER_PARAMETERS_MISSING");
+  }
+  const value = parameter.value as Record<string, unknown> | undefined;
+  if (!value || Object.keys(value).some((key) => !["owner_address", "to_address", "amount"].includes(key))) {
+    throw new Error("TRON_TRANSFER_PARAMETERS_MISSING");
+  }
   const from = normalizeTronAddress(String(value.owner_address ?? ""));
   const to = normalizeTronAddress(String(value.to_address ?? ""));
   const amount = parseAmount(value.amount as string | number | bigint);
@@ -365,7 +376,8 @@ export function inspectUnsignedTronTransfer(args: {
     expiration: decoded.expiration,
     rawDataHex: rawHex.toLowerCase(),
     refBlockBytes: decoded.refBlockBytes,
-    refBlockHash: decoded.refBlockHash
+    refBlockHash: decoded.refBlockHash,
+    refBlockNum: decoded.refBlockNum
   };
 }
 
