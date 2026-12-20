@@ -103,7 +103,8 @@ function validateOptions(options: TronRpcOptions) {
   } catch {
     throw new Error("TRON_RPC_ENDPOINT_INVALID");
   }
-  if (parsed.protocol !== "https:" || parsed.hostname !== "api.trongrid.io") {
+  if (parsed.protocol !== "https:" || parsed.hostname !== "api.trongrid.io" ||
+      parsed.username || parsed.password || parsed.search || parsed.hash) {
     throw new Error("TRON_MAINNET_ENDPOINT_NOT_ALLOWED");
   }
   const apiKey = options.apiKey?.trim();
@@ -229,6 +230,7 @@ export async function prepareTronTransfer(args: {
   const to = normalizeTronAddress(args.to);
   if (from === to) throw new Error("TRON_SELF_TRANSFER_NOT_ALLOWED");
   const options = validateOptions(args.rpc ?? {});
+  if (!options.apiKey) throw new Error("TRON_PRODUCTION_API_KEY_REQUIRED");
   const amountLiteral = args.amountSun.toString();
   // amount is serialized as a decimal JSON integer, never rounded via Number().
   const body =
@@ -267,6 +269,11 @@ export async function prepareTronTransfer(args: {
     ? 0n : feePerByte === null ? null : bandwidthShortfall * feePerByte;
   const recipientActivated = typeof receiverAccount.address === "string" &&
     normalizeTronAddress(receiverAccount.address) === to;
+  const knownActivationFee = !recipientActivated ? activationFee ?? 0n : 0n;
+  if (estimatedFee !== null &&
+      account.balanceSun < args.amountSun + estimatedFee + knownActivationFee) {
+    throw new Error("TRON_INSUFFICIENT_BALANCE_FOR_AMOUNT_AND_KNOWN_FEE");
+  }
   return {
     network: "tron-mainnet", transaction, review, account,
     feeEstimate: {
@@ -303,6 +310,7 @@ export async function broadcastSignedTronTransfer(args: {
     throw new Error("TRON_BROADCAST_TXID_MISMATCH");
   }
   const options = validateOptions(args.rpc ?? {});
+  if (!options.apiKey) throw new Error("TRON_PRODUCTION_API_KEY_REQUIRED");
   const response = await postJson(options, "/wallet/broadcasttransaction", args.transaction as JsonRecord);
   if (response.result !== true) throw new Error("TRON_BROADCAST_REJECTED");
   const responseId = typeof response.txid === "string"
