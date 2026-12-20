@@ -395,10 +395,7 @@ export async function prepareTronTransfer(args: {
   const freeBandwidthRemaining = account.freeBandwidthRemaining;
   const stakedBandwidthRemaining = account.stakedBandwidthRemaining;
   const feePerByte = parameters.get("getTransactionFee") ?? null;
-  const activationFee =
-    parameters.get("getCreateNewAccountFeeInSystemContract") ??
-    parameters.get("getCreateAccountFee") ??
-    null;
+  const activationFee = parameters.get("getCreateNewAccountFeeInSystemContract") ?? null;
   const accountCreateBandwidthFee = parameters.get("getCreateAccountFee") ?? null;
   const activationBandwidthRate = parameters.get("getCreateNewAccountBandwidthRate") ?? null;
   const recipientActivated = typeof receiverAccount.address === "string" &&
