@@ -1,11 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { inspectEvmApprovalCall, inspectEvmTransaction, inspectTokenIdentity, inspectTrc20ApprovalCall, inspectSolanaTokenInstruction, SOLANA_TOKEN_PROGRAM_ID } from "./shield";
+import { inspectEvmApprovalCall, inspectEvmTransaction, inspectTokenIdentity, inspectTronNativeTransfer, inspectTrc20ApprovalCall, inspectSolanaTokenInstruction, SOLANA_TOKEN_PROGRAM_ID } from "./shield";
 
 const address = "0x1111111111111111111111111111111111111111";
 const spender = "0x2222222222222222222222222222222222222222";
 const word = (value: string) => value.toLowerCase().replace(/^0x/, "").padStart(64, "0");
 const approveData = (amount: bigint) => `0x095ea7b3${word(spender)}${amount.toString(16).padStart(64, "0")}`;
 const setApprovalData = (approved: boolean) => `0xa22cb465${word(spender)}${approved ? "1".padStart(64, "0") : "0".repeat(64)}`;
+
+describe("NOVA Shield TRON transaction preflight", () => {
+  const from = "TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL";
+  const to = "TDp4x8kCJ6aHz8wnqZgkaVQAm2ajH1og3L";
+
+  it("recognizes native TRX transfers as R1 advisory only", () => {
+    const result = inspectTronNativeTransfer({ from, to, amountSun: 1_000_000n });
+    expect(result.kind).toBe("native-transfer");
+    expect(result.riskLevel).toBe("low");
+    expect(result.isComplete).toBe(false);
+    expect(result.toAddress).toBe(to);
+    expect(result.amountSun).toBe("1000000");
+    expect(result.summary).toContain("尚未核实");
+    expect(result.evidence.some((item) => item.includes("R1"))).toBe(true);
+  });
+
+  it("returns an unknown advisory for malformed addresses without blocking payment", () => {
+    const result = inspectTronNativeTransfer({ from: "invalid", to, amountSun: 1n });
+    expect(result.kind).toBe("invalid");
+    expect(result.riskLevel).toBe("unknown");
+    expect(result.fromAddress).toBeNull();
+  });
+});
 
 describe("NOVA Shield local checks", () => {
   it("uses chain ID + contract address as token identity", () => {
