@@ -1,6 +1,6 @@
 import type { RiskLevel as ShieldRiskLevel } from "./types";
 
-export type TokenNetwork = "eip155:1" | "eip155:56" | "tron:mainnet" | "solana:mainnet" | "xrpl:mainnet" | "stellar:mainnet";
+export type TokenNetwork = "eip155:1" | "eip155:56" | "tron:mainnet" | "solana:mainnet" | "xrpl:mainnet" | "stellar:pubnet";
 
 export interface OfficialTokenReference {
   readonly assetId: string;
@@ -109,7 +109,7 @@ export const OFFICIAL_TOKEN_REGISTRY: readonly OfficialTokenReference[] = [
     issuer: "Circle",
     canonicalName: "USD Coin",
     canonicalSymbol: "USDC",
-    network: "stellar:mainnet",
+    network: "stellar:pubnet",
     identity: "USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
     expectedDecimals: 7,
     aliases: ["USDC", "USD Coin", "USD Coin (USDC)"],

@@ -217,7 +217,7 @@ describe("NOVA Shield official token identity", () => {
   it("recognizes official Stellar USDC by asset code and Circle issuer", () => {
     const token = OFFICIAL_TOKEN_REGISTRY.find((item) => item.assetId === "circle-usdc-stellar")!;
     const result = assessIncomingTokenAuthenticity({
-      network: "stellar:mainnet",
+      network: "stellar:pubnet",
       identity: token.identity,
       name: "USD Coin",
       symbol: "USDC"
@@ -229,7 +229,7 @@ describe("NOVA Shield official token identity", () => {
 
   it("does not trust a Stellar USDC lookalike from another issuer", () => {
     const result = assessIncomingTokenAuthenticity({
-      network: "stellar:mainnet",
+      network: "stellar:pubnet",
       identity: "USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
       name: "USD Coin",
       symbol: "USDC"
@@ -257,11 +257,11 @@ describe("NOVA Shield official token identity", () => {
   it("requires seven-decimal precision for the classic Stellar USDC asset", () => {
     const token = OFFICIAL_TOKEN_REGISTRY.find((item) => item.assetId === "circle-usdc-stellar")!;
     const assessment = assessIncomingTokenAuthenticity({
-      network: "stellar:mainnet",
+      network: "stellar:pubnet",
       identity: token.identity
     });
     const verification = verifyOfficialTokenOnChain(assessment, {
-      network: "stellar:mainnet",
+      network: "stellar:pubnet",
       identity: token.identity,
       accountExists: true,
       symbol: "USDC",

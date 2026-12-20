@@ -13,7 +13,7 @@ const RPC_ENDPOINTS: Record<TokenNetwork, string> = {
   "tron:mainnet": "https://api.trongrid.io/jsonrpc",
   "solana:mainnet": "https://api.mainnet-beta.solana.com",
   "xrpl:mainnet": "https://xrplcluster.com/",
-  "stellar:mainnet": "https://horizon.stellar.org"
+  "stellar:pubnet": "https://horizon.stellar.org"
 };
 
 type EvmTokenNetwork = Extract<TokenNetwork, `eip155:${number}`>;
@@ -29,7 +29,7 @@ const DEX_CHAIN_IDS: Record<TokenNetwork, string> = {
   "tron:mainnet": "tron",
   "solana:mainnet": "solana",
   "xrpl:mainnet": "xrpl",
-  "stellar:mainnet": "stellar"
+  "stellar:pubnet": "stellar"
 };
 
 interface JsonRpcResponse<T> {
@@ -196,7 +196,7 @@ async function fetchStellarSnapshot(identity: string): Promise<LiveTokenSnapshot
   const issuer = separator > 0 ? identity.slice(separator + 1) : "";
   if (assetCode !== "USDC" || !issuer) throw new Error("INVALID_STELLAR_ASSET_IDENTITY");
 
-  const url = new URL("/assets", RPC_ENDPOINTS["stellar:mainnet"]);
+  const url = new URL("/assets", RPC_ENDPOINTS["stellar:pubnet"]);
   url.searchParams.set("asset_code", assetCode);
   url.searchParams.set("asset_issuer", issuer);
 
@@ -217,7 +217,7 @@ async function fetchStellarSnapshot(identity: string): Promise<LiveTokenSnapshot
       item.asset_code === assetCode && item.asset_issuer === issuer
     );
     return {
-      network: "stellar:mainnet",
+      network: "stellar:pubnet",
       identity,
       accountExists: record !== undefined,
       ...(record?.asset_code ? { symbol: record.asset_code } : {}),
@@ -293,7 +293,7 @@ export async function fetchOfficialTokenLiveVerification(input: {
       ? await fetchSolanaSnapshot(input.identity)
       : input.network === "xrpl:mainnet"
         ? await fetchXrplSnapshot(input.identity)
-        : input.network === "stellar:mainnet"
+        : input.network === "stellar:pubnet"
           ? await fetchStellarSnapshot(input.identity)
           : await fetchEvmLikeSnapshot(input.network, input.identity);
     const assessment = {
