@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { ActivityIndicator, Text, TextInput, TouchableOpacity, View } from "react-native";
 import {
   broadcastPreparedEvmTransfer,
+  createShieldAdvisory,
+  inspectEvmTransaction,
   EVM_NETWORKS,
   fetchEvmAccountSnapshot,
   fetchEvmTransactionReceipt,
@@ -15,6 +17,7 @@ import {
 import { loadEncryptedSecret } from "./secure-vault-storage";
 
 type Props = { walletAddress: string; onClose: () => void };
+type EvmShieldInspection = ReturnType<typeof inspectEvmTransaction>;
 type Mode = "edit" | "preparing" | "review" | "signing" | "broadcasting" | "sent" | "checking" | "confirmed" | "uncertain";
 
 function parseAmount(input: string): bigint {
@@ -64,6 +67,7 @@ export default function EvmSendFlow({ walletAddress, onClose }: Props) {
   const [balanceWei, setBalanceWei] = useState<bigint | null>(null);
   const [transactionHash, setTransactionHash] = useState("");
   const [receipt, setReceipt] = useState<EvmTransactionReceipt | null>(null);
+  const [shieldReview, setShieldReview] = useState<EvmShieldInspection | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const busy = ["preparing", "signing", "broadcasting", "checking"].includes(mode);
@@ -74,6 +78,7 @@ export default function EvmSendFlow({ walletAddress, onClose }: Props) {
     setBalanceWei(null);
     setTransactionHash("");
     setReceipt(null);
+    setShieldReview(null);
     setError("");
     setNotice("");
     setMode("edit");
@@ -99,6 +104,11 @@ export default function EvmSendFlow({ walletAddress, onClose }: Props) {
       if (snapshot.balanceWei < value + nextPrepared.estimatedMaxFee) throw new Error("INSUFFICIENT_FUNDS_FOR_VALUE_AND_FEE");
       setBalanceWei(snapshot.balanceWei);
       setPrepared(nextPrepared);
+      setShieldReview(inspectEvmTransaction({
+        recipient: nextPrepared.to,
+        value: nextPrepared.value,
+        calldata: nextPrepared.data ?? "0x"
+      }));
       setMode("review");
       setNotice("已取得主网交易参数。请逐项核对收款地址、金额、网络及费用。");
     } catch (cause) {
@@ -233,6 +243,16 @@ export default function EvmSendFlow({ walletAddress, onClose }: Props) {
       {mode === "review" && prepared ? (
         <View style={{ gap: 12, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: "#806B3B", backgroundColor: "#211D12" }}>
           <Text style={{ color: "#F1D98A", fontWeight: "800", fontSize: 13 }}>请逐项核对 · 签名前预览</Text>
+          {shieldReview ? (
+            <View style={{ gap: 7, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: "#806B3B", backgroundColor: "#18160F" }}>
+              <Text style={{ color: "#F1D98A", fontWeight: "800", fontSize: 11 }}>NOVA Shield · {createShieldAdvisory(shieldReview.riskLevel).level}</Text>
+              <Text style={{ color: "#F4E9C9", fontSize: 11, lineHeight: 18 }}>{shieldReview.summary}</Text>
+              {shieldReview.evidence.map((item, index) => (
+                <Text key={index} style={{ color: "#C9B987", fontSize: 10, lineHeight: 16 }}>• {item}</Text>
+              ))}
+              <Text style={{ color: "#A8CDB9", fontSize: 9, lineHeight: 15 }}>Shield 仅提供风险提示，不修改交易，也不会阻止你签名或广播。未知内容保持 R1 未验证提醒，不代表安全。</Text>
+            </View>
+          ) : null}
           <Text style={{ color: "#E9FFF8", fontSize: 11 }}>网络：{EVM_NETWORKS[network].label}</Text>
           <Text style={{ color: "#E9FFF8", fontSize: 11 }}>发送方：{prepared.from}</Text>
           <Text style={{ color: "#E9FFF8", fontSize: 11 }}>收款方：{prepared.to}</Text>
