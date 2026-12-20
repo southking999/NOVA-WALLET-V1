@@ -478,8 +478,9 @@ export default function Home() {
           {screen === "loading" && <section className="flow-card"><div className="loading-orb" /><p>正在检查本地钱包存储…</p></section>}
           {flowScreen && <div className="flow-wrap">{renderFlow()}{error && <div className="message-error" role="alert">{error}</div>}{notice && <div className="message-success" role="status">{notice}</div>}</div>}
           {!flowScreen && screen !== "loading" && (
-            <>
-              <div className="workspace-heading">
+            {walletReady ? <WalletWorkspace address={address} onLock={lockWallet} /> : (
+              <>
+
                 <div><div className="section-kicker">WELCOME TO YOUR WEB3</div><h1>{tab === "overview" ? "欢迎来到 NOVA" : tab === "assets" ? "资产总览" : tab === "shield" ? "NOVA Shield" : "账户设置"}</h1><p>{tab === "overview" ? "开启由你掌控的 Web3 新体验。" : tab === "assets" ? "查看七链主网目标及当前真实接入状态。" : tab === "shield" ? "风险识别、授权检查与交易提示。" : "管理本地钱包与安全偏好。"}</p></div>
                 <div className="account-chip"><span className={"state-dot " + (walletReady ? "ready" : "")} /><span>{walletReady ? "钱包已解锁" : "未连接钱包"}</span></div>
               </div>
@@ -487,7 +488,7 @@ export default function Home() {
               {notice && <div className="message-success" role="status">{notice}</div>}
               {error && <div className="message-error" role="alert">{error}</div>}
             </>
-          )}
+            )}
         </section>
         <nav className="mobile-nav" aria-label="移动导航">
           <button className={tab === "overview" ? "active" : ""} onClick={() => setTab("overview")}><span>⌂</span>首页</button>
