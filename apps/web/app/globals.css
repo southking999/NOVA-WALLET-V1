@@ -216,7 +216,7 @@ button{cursor:pointer}
 .workspace-muted{color:#7e9987;font-size:10px}
 .workspace-network-state{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #38533a;border-radius:30px;background:#1b1d12;color:#d9c487;font-size:9px;white-space:nowrap}
 .workspace-network-state i{background:#d6ad58}
-.workspace-quick-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.workspace-quick-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .workspace-quick-actions button{display:flex;align-items:center;justify-content:center;gap:10px;min-height:55px;margin:0;border:1px solid #254a34;border-radius:11px;background:linear-gradient(145deg,#10271a,#0b1b12);color:#cce6d3;font-size:12px;font-weight:650;cursor:pointer}
 .workspace-quick-actions button:hover{border-color:#3d9462;background:#123321}
 .workspace-quick-actions button span{color:#7ce0a4;font-size:18px}
