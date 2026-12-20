@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseTransaction, recoverTransactionAddress } from "viem";
-import { signEvmTransaction } from "./evm-signing";
+import { signEvmTransaction, signEncryptedEvmTransaction } from "./evm-signing";
+import { encryptSecret } from "./vault";
 
 const fixturePhrase = "test test test test test test test test test test test junk";
 const fixtureAddress = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
@@ -56,5 +57,50 @@ describe("local EVM transaction signing", () => {
       .rejects.toThrow("INVALID_EVM_FEE");
     await expect(signEvmTransaction({ ...request, nonce: -1 }))
       .rejects.toThrow("INVALID_EVM_NONCE");
+  });
+});
+
+describe("encrypted-vault to local signer handoff", () => {
+  it("signs directly from the encrypted vault without returning plaintext recovery material", async () => {
+    const { mnemonicToAccount } = await import("viem/accounts");
+    const account = mnemonicToAccount(fixturePhrase);
+    const encryptedSecret = await encryptSecret(fixturePhrase, "test-only-password");
+    const serialized = await signEncryptedEvmTransaction({
+      encryptedSecret,
+      password: "test-only-password",
+      transaction: {
+        network: "ethereum-mainnet",
+        from: account.address,
+        to: recipient,
+        value: 42n,
+        nonce: 3,
+        gas: 21_000n,
+        maxFeePerGas: 3_000_000_000n,
+        maxPriorityFeePerGas: 1_000_000_000n
+      }
+    });
+    expect(parseTransaction(serialized).chainId).toBe(1);
+    expect(await recoverTransactionAddress({
+      serializedTransaction: serialized as `0x02${string}`
+    })).toBe(account.address);
+    expect(typeof serialized).toBe("string");
+    expect(serialized).not.toContain(fixturePhrase);
+  });
+
+  it("fails closed when the local vault password is wrong", async () => {
+    const encryptedSecret = await encryptSecret(fixturePhrase, "correct-test-password");
+    await expect(signEncryptedEvmTransaction({
+      encryptedSecret,
+      password: "wrong-test-password",
+      transaction: {
+        network: "ethereum-mainnet",
+        to: recipient,
+        value: 1n,
+        nonce: 0,
+        gas: 21_000n,
+        maxFeePerGas: 3_000_000_000n,
+        maxPriorityFeePerGas: 1_000_000_000n
+      }
+    })).rejects.toBeDefined();
   });
 });
