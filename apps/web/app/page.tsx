@@ -1,5 +1,7 @@
 "use client";
 
+import WalletWorkspace from "./components/wallet-workspace";
+
 import { useEffect, useState } from "react";
 import {
   createEvmWallet,
