@@ -38,6 +38,7 @@ export interface EvmIndexedHistoryPage {
   readonly source: "Etherscan API V2";
   readonly complete: boolean;
   readonly missingCategories: readonly EvmHistoryCategory[];
+  readonly fetchErrors: readonly { readonly category: EvmHistoryCategory; readonly code: string }[];
   readonly hasMore: boolean;
   readonly fetchedAt: string;
 }
@@ -215,6 +216,7 @@ export async function fetchEvmIndexedAccountHistory(args: {
   const fetcher = args.fetcher ?? fetch;
   const items: EvmIndexedHistoryItem[] = [];
   const missingCategories: EvmHistoryCategory[] = [];
+  const fetchErrors: Array<{ category: EvmHistoryCategory; code: string }> = [];
   let hasMore = false;
 
   for (let index = 0; index < ACTIONS.length; index += 1) {
@@ -237,12 +239,16 @@ export async function fetchEvmIndexedAccountHistory(args: {
         if (normalized) items.push(normalized);
       }
     } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "EVMSCAN_UNKNOWN_ERROR";
       missingCategories.push(definition.category);
+      fetchErrors.push({ category: definition.category, code });
       // Authentication and rate-limit errors affect all remaining calls; do not
       // flood the API with more requests after a hard failure.
-      if (cause instanceof Error &&
-          (cause.message === "EVMSCAN_API_KEY_INVALID" || cause.message === "EVMSCAN_RATE_LIMITED")) {
-        for (const remaining of ACTIONS.slice(index + 1)) missingCategories.push(remaining.category);
+      if (code === "EVMSCAN_API_KEY_INVALID" || code === "EVMSCAN_RATE_LIMITED") {
+        for (const remaining of ACTIONS.slice(index + 1)) {
+          missingCategories.push(remaining.category);
+          fetchErrors.push({ category: remaining.category, code });
+        }
         break;
       }
     }
@@ -265,6 +271,7 @@ export async function fetchEvmIndexedAccountHistory(args: {
     source: "Etherscan API V2",
     complete: missingCategories.length === 0,
     missingCategories,
+    fetchErrors,
     hasMore,
     fetchedAt: new Date().toISOString()
   };
