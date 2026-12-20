@@ -1,6 +1,7 @@
 import { mnemonicToAccount } from "viem/accounts";
 import { EVM_NETWORKS, type EvmNetworkId } from "./evm-read";
 import { isValidRecoveryPhrase } from "./mnemonic";
+import { decryptSecret, type EncryptedSecret } from "./vault";
 
 /**
  * A fully populated EIP-1559 transaction request.
@@ -94,4 +95,31 @@ export async function signEvmTransaction(
     maxPriorityFeePerGas: request.maxPriorityFeePerGas,
     data
   });
+}
+
+
+/**
+ * Decrypts the local encrypted vault and signs without returning the plaintext
+ * recovery phrase to the caller. This function performs no network request and
+ * never broadcasts. The caller must complete its explicit transaction review
+ * and approval flow before invoking it.
+ *
+ * JavaScript strings and cryptographic library internals cannot be reliably
+ * zeroized; the local-only boundary reduces exposure but is not a hardware
+ * wallet or a guarantee against a compromised runtime.
+ */
+export async function signEncryptedEvmTransaction(args: {
+  readonly encryptedSecret: EncryptedSecret;
+  readonly password: string;
+  readonly transaction: Omit<EvmSigningRequest, "recoveryPhrase">;
+}): Promise<`0x${string}`> {
+  let recoveryPhrase = await decryptSecret(args.encryptedSecret, args.password);
+  try {
+    return await signEvmTransaction({
+      ...args.transaction,
+      recoveryPhrase
+    });
+  } finally {
+    recoveryPhrase = "";
+  }
 }
