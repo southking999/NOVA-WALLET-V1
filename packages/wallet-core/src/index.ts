@@ -14,3 +14,4 @@ export * from "./evm-read";
 export * from "./chain-catalog";
 export * from "./shield-policy";
 export * from "./evm-signing";
+export * from "./evm-transaction";
