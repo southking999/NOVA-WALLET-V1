@@ -126,7 +126,7 @@ def apply_android(source: Path) -> None:
     content = read(source, p)
     content = replace_regex(
         content,
-        r"val BlockchainType\\.Companion\\.supported: List<BlockchainType>\\s+get\\(\\) = listOf\\([\\s\\S]*?\\n    \\)\\.plus\\(ChainRegistry\\.all\\.map \\{ it\\.blockchainType \\}\\)\\.distinct\\(\\)",
+        r"val BlockchainType\.Companion\.supported: List<BlockchainType>\s+get\(\) = listOf\([\s\S]*?\n    \)\.plus\(ChainRegistry\.all\.map \{ it\.blockchainType \}\)\.distinct\(\)",
         """val BlockchainType.Companion.supported: List<BlockchainType>
     get() = listOf(
         BlockchainType.Ethereum,
@@ -367,14 +367,14 @@ def apply_ios(source: Path) -> None:
     content = read(source, p)
     content = replace_exact(
         content,
-        "    @Test\\n    func parseBitcoinCashKeepsSchemePrefix()",
-        '    @Test(.disabled("NOVA V1 excludes Bitcoin Cash; upstream regression test retained."))\\n    func parseBitcoinCashKeepsSchemePrefix()',
+        "    @Test\n    func parseBitcoinCashKeepsSchemePrefix()",
+        '    @Test(.disabled("NOVA V1 excludes Bitcoin Cash; upstream regression test retained."))\n    func parseBitcoinCashKeepsSchemePrefix()',
         "iOS non-V1 Bitcoin Cash test exclusion",
     )
     content = replace_exact(
         content,
-        "    @Test\\n    func parseECashKeepsSchemePrefix()",
-        '    @Test(.disabled("NOVA V1 excludes eCash; upstream regression test retained."))\\n    func parseECashKeepsSchemePrefix()',
+        "    @Test\n    func parseECashKeepsSchemePrefix()",
+        '    @Test(.disabled("NOVA V1 excludes eCash; upstream regression test retained."))\n    func parseECashKeepsSchemePrefix()',
         "iOS non-V1 eCash test exclusion",
     )
     content = replace_regex(
