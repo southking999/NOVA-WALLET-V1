@@ -199,9 +199,6 @@ describe("NOVA Shield official token identity", () => {
     );
   });
   
-    expect(result.issuer).toBe("Circle");
-    expect(result.canonicalIdentity).toBe(token.identity);
-  });
 
   it("does not trust an XRPL USDC lookalike issued by another account", () => {
     const token = OFFICIAL_TOKEN_REGISTRY.find((item) => item.assetId === "circle-usdc-xrpl")!;
