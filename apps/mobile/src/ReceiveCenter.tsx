@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
-import { qrcode } from "qrcode-generator";
+import qrcode from "qrcode-generator";
 import * as Clipboard from "expo-clipboard";
 import { EVM_NETWORKS, type EvmNetworkId } from "@nova/wallet-core";
 
