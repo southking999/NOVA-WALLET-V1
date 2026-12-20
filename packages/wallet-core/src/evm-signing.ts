@@ -1,6 +1,7 @@
 import { mnemonicToAccount } from "viem/accounts";
 import { EVM_NETWORKS, type EvmNetworkId } from "./evm-read";
 import { isValidRecoveryPhrase } from "./mnemonic";
+import { decryptSecret, type EncryptedSecret } from "./vault";
 
 /**
  * A fully populated EIP-1559 transaction request.
@@ -96,7 +97,6 @@ export async function signEvmTransaction(
   });
 }
 
-import { decryptSecret, type EncryptedSecret } from "./vault";
 
 /**
  * Decrypts the local encrypted vault and signs without returning the plaintext
