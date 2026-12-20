@@ -34,7 +34,7 @@ export async function prepareEvmTransfer({draft,fetcher=fetch,timeoutMs=10000}:{
 export async function broadcastPreparedEvmTransfer({prepared,serializedTransaction,fetcher=fetch,timeoutMs=10000}:{prepared:PreparedEvmTransfer;serializedTransaction:Hex;fetcher?:typeof fetch;timeoutMs?:number}):Promise<{transactionHash:Hex;acceptedEndpoints:number}>{
  const net=EVM_NETWORKS[prepared.network],tx=parseTransaction(serializedTransaction);
  if(tx.type!=="eip1559"||tx.chainId!==net.chainId||tx.nonce!==prepared.nonce||tx.to?.toLowerCase()!==prepared.to.toLowerCase()||tx.value!==prepared.value||(tx.data??"0x")!==(prepared.data??"0x")||tx.gas!==prepared.gasLimit||tx.maxFeePerGas!==prepared.maxFeePerGas||tx.maxPriorityFeePerGas!==prepared.maxPriorityFeePerGas)throw Error("SIGNED_TRANSACTION_DOES_NOT_MATCH_APPROVAL");
- if((await recoverTransactionAddress({serializedTransaction})).toLowerCase()!==prepared.from.toLowerCase())throw Error("SIGNED_TRANSACTION_SENDER_MISMATCH");
+ if((await recoverTransactionAddress({serializedTransaction:serializedTransaction as `0x02${string}`})).toLowerCase()!==prepared.from.toLowerCase())throw Error("SIGNED_TRANSACTION_SENDER_MISMATCH");
  const hash=keccak256(serializedTransaction),results=await Promise.allSettled(net.rpcUrls.map(async url=>{const h=await rpc(url,"eth_sendRawTransaction",[serializedTransaction],fetcher,timeoutMs);if(typeof h!=="string"||h.toLowerCase()!==hash.toLowerCase())throw Error("EVM_RPC_BROADCAST_HASH_MISMATCH");return h;}));
  const accepted=results.filter(x=>x.status==="fulfilled").length;if(accepted<net.minimumAgreement)throw Error("EVM_BROADCAST_QUORUM_NOT_REACHED");
  return {transactionHash:hash,acceptedEndpoints:accepted};
