@@ -282,6 +282,70 @@ export function inspectEvmTransaction(input: {
   };
 }
 
+export interface TronNativeTransferInspection {
+  readonly kind: "native-transfer" | "invalid";
+  readonly riskLevel: ShieldRiskLevel;
+  readonly isComplete: false;
+  readonly fromAddress: string | null;
+  readonly toAddress: string | null;
+  readonly amountSun: string | null;
+  readonly summary: string;
+  readonly evidence: readonly string[];
+}
+
+/**
+ * Pre-sign advisory for a plain native TRX transfer.
+ * R1 means the transaction structure is understood but receiver identity and
+ * purpose are not established by this inspection. It never vetoes the action.
+ */
+export function inspectTronNativeTransfer(input: {
+  readonly from: string;
+  readonly to: string;
+  readonly amountSun: bigint;
+}): TronNativeTransferInspection {
+  const from = input.from.trim();
+  const to = input.to.trim();
+  if (!validTronAddress(from) || !validTronAddress(to)) {
+    return {
+      kind: "invalid",
+      riskLevel: "unknown",
+      isComplete: false,
+      fromAddress: validTronAddress(from) ? from : null,
+      toAddress: validTronAddress(to) ? to : null,
+      amountSun: null,
+      summary: "TRON 地址格式未通过检查；请重新核对发送与接收地址。",
+      evidence: ["Shield 无法可靠识别交易双方地址。"]
+    };
+  }
+  if (input.amountSun <= 0n) {
+    return {
+      kind: "invalid",
+      riskLevel: "low",
+      isComplete: false,
+      fromAddress: from,
+      toAddress: to,
+      amountSun: input.amountSun.toString(),
+      summary: "TRX 数量必须大于零。",
+      evidence: ["此提示是交易参数校验结果，不是风险判断。"]
+    };
+  }
+  return {
+    kind: "native-transfer",
+    riskLevel: "low",
+    isComplete: false,
+    fromAddress: from,
+    toAddress: to,
+    amountSun: input.amountSun.toString(),
+    summary: "已识别为原生 TRX TransferContract。接收地址身份和付款目的尚未核实，需用户逐字符确认。",
+    evidence: [
+      `发送地址：${from}`,
+      `接收地址：${to}`,
+      `转账数量（SUN）：${input.amountSun.toString()}`,
+      "未知或未标记的钱包地址按普通 R1 未验证提醒处理，不代表安全，也不会被默认禁止收款或付款。"
+    ]
+  };
+}
+
 export interface Trc20ApprovalCheck {
   readonly kind: "trc20-approve" | "trc20-increase-allowance" | "trc20-decrease-allowance" | "unknown" | "invalid";
   readonly riskLevel: ShieldRiskLevel;
