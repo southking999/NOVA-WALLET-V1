@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@scure/bip39": "^1.6.0",
-    "viem": "^2.21.54"
+    "viem": "^2.21.54",
+    "@scure/bip32": "1.6.2"
   },
   "devDependencies": {
     "vitest": "^2.1.8",
