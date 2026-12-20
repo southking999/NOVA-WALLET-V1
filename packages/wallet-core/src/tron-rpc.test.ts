@@ -5,6 +5,7 @@ import {
   broadcastSignedTronTransfer,
   fetchTronAccountSnapshot,
   fetchTronTransactionConfirmation,
+  estimateTronTransferFee,
   prepareTronTransfer,
   type TronFetch
 } from "./tron-rpc";
@@ -109,6 +110,96 @@ function makeUnsignedTransfer(now: number, amountSun = 10_000_000n) {
   return { from, to, transaction };
 }
 
+describe("TRON mainnet Bandwidth payment rules", () => {
+  const base = {
+    transactionBytes: 300,
+    getTransactionFeeSun: 1_000n,
+    getCreateNewAccountFeeSun: 1_000_000n,
+    getCreateAccountFeeSun: 100_000n,
+    getCreateNewAccountBandwidthRate: 1n
+  };
+
+  it("does not combine free and staked quotas for an ordinary transfer", () => {
+    const estimate = estimateTronTransferFee({
+      ...base,
+      recipientActivated: true,
+      freeBandwidthRemaining: 200n,
+      stakedBandwidthRemaining: 200n
+    });
+    expect(estimate.availableBandwidth).toBe(200n);
+    expect(estimate.bandwidthPaymentSource).toBe("burn");
+    expect(estimate.bandwidthShortfall).toBe(300n);
+    expect(estimate.estimatedBandwidthFeeSun).toBe(300_000n);
+    expect(estimate.estimatedAccountActivationFeeSun).toBe(0n);
+    expect(estimate.estimatedTotalFeeSun).toBe(300_000n);
+  });
+
+  it("uses free bandwidth only when it independently covers the full transfer", () => {
+    const estimate = estimateTronTransferFee({
+      ...base,
+      recipientActivated: true,
+      freeBandwidthRemaining: 600n,
+      stakedBandwidthRemaining: 200n
+    });
+    expect(estimate.bandwidthPaymentSource).toBe("free");
+    expect(estimate.bandwidthShortfall).toBe(0n);
+    expect(estimate.estimatedTotalFeeSun).toBe(0n);
+  });
+
+  it("uses staked bandwidth when it independently covers the full transfer", () => {
+    const estimate = estimateTronTransferFee({
+      ...base,
+      recipientActivated: true,
+      freeBandwidthRemaining: 200n,
+      stakedBandwidthRemaining: 600n
+    });
+    expect(estimate.bandwidthPaymentSource).toBe("staked");
+    expect(estimate.estimatedTotalFeeSun).toBe(0n);
+  });
+
+  it("uses the account activation fixed fee and ignores free bandwidth on an unactivated recipient", () => {
+    const estimate = estimateTronTransferFee({
+      ...base,
+      recipientActivated: false,
+      freeBandwidthRemaining: 10_000n,
+      stakedBandwidthRemaining: 100n
+    });
+    expect(estimate.bandwidthPaymentSource).toBe("activation-burn");
+    expect(estimate.estimatedBandwidthFeeSun).toBe(100_000n);
+    expect(estimate.estimatedAccountActivationFeeSun).toBe(1_000_000n);
+    expect(estimate.estimatedTotalFeeSun).toBe(1_100_000n);
+  });
+
+  it("uses staked bandwidth for activation only when it covers the multiplied requirement", () => {
+    const estimate = estimateTronTransferFee({
+      ...base,
+      recipientActivated: false,
+      freeBandwidthRemaining: 10_000n,
+      stakedBandwidthRemaining: 300n
+    });
+    expect(estimate.bandwidthPaymentSource).toBe("activation-staked");
+    expect(estimate.estimatedBandwidthFeeSun).toBe(0n);
+    expect(estimate.estimatedAccountActivationFeeSun).toBe(1_000_000n);
+  });
+
+  it("refuses fee estimates when required dynamic parameters are unavailable", () => {
+    expect(() => estimateTronTransferFee({
+      ...base,
+      recipientActivated: true,
+      freeBandwidthRemaining: 0n,
+      stakedBandwidthRemaining: 0n,
+      getTransactionFeeSun: null
+    })).toThrow("TRON_BANDWIDTH_FEE_UNKNOWN");
+    expect(() => estimateTronTransferFee({
+      ...base,
+      recipientActivated: false,
+      freeBandwidthRemaining: 0n,
+      stakedBandwidthRemaining: 0n,
+      getCreateAccountFeeSun: null
+    })).toThrow("TRON_ACCOUNT_ACTIVATION_BANDWIDTH_FEE_UNKNOWN");
+  });
+});
+
 describe("TRON mainnet RPC lifecycle", () => {
   it("uses only the official HTTPS mainnet origin and sends TronGrid key in a header", async () => {
     const address = deriveTronAddress(TEST_MNEMONIC);
@@ -172,7 +263,9 @@ describe("TRON mainnet RPC lifecycle", () => {
       if (url.pathname === "/wallet/getchainparameters") {
         return response({ chainParameter: [
           { key: "getTransactionFee", value: "1000" },
-          { key: "getCreateNewAccountFeeInSystemContract", value: "1000000" }
+          { key: "getCreateNewAccountFeeInSystemContract", value: "1000000" },
+          { key: "getCreateAccountFee", value: "100000" },
+          { key: "getCreateNewAccountBandwidthRate", value: "1" }
         ] });
       }
       throw new Error("unexpected request " + url.pathname);
@@ -189,11 +282,14 @@ describe("TRON mainnet RPC lifecycle", () => {
     expect(creation?.method).toBe("POST");
     expect(creation?.body).toContain('"amount":10000000');
     expect(prepared.review.amountSun).toBe(10_000_000n);
+    expect(prepared.feeEstimate.bandwidthPaymentSource).toBe("activation-burn");
     expect(prepared.feeEstimate.bandwidthShortfall).toBeGreaterThan(0n);
-    expect(prepared.feeEstimate.estimatedBandwidthFeeSun).toBeGreaterThan(0n);
+    expect(prepared.feeEstimate.estimatedBandwidthFeeSun).toBe(100_000n);
+    expect(prepared.feeEstimate.estimatedAccountActivationFeeSun).toBe(1_000_000n);
+    expect(prepared.feeEstimate.estimatedTotalFeeSun).toBe(1_100_000n);
     expect(prepared.feeEstimate.recipientActivated).toBe(false);
     expect(prepared.feeEstimate.activationFeeParameterSun).toBe(1_000_000n);
-    expect(prepared.feeEstimate.note).toContain("尚未激活");
+    expect(prepared.feeEstimate.note).toContain("未激活");
   });
 
   it("records node broadcast acceptance without claiming the transfer succeeded", async () => {
