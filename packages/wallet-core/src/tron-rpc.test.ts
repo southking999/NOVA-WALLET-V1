@@ -182,7 +182,7 @@ describe("TRON mainnet RPC lifecycle", () => {
       to: fixture.to,
       amountSun: 10_000_000n,
       now,
-      rpc: { fetcher }
+      rpc: { fetcher, apiKey: "test-key" }
     });
     const creation = calls.find(call => call.path === "/wallet/createtransaction");
     expect(creation).toBeDefined();
