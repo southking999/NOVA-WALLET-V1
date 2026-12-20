@@ -299,7 +299,7 @@ export default function App() {
         <Text style={styles.muted}>{!walletAddress ? "创建或导入本地钱包后显示所选 EVM 主网的真实余额。" : evmReadStatus === "ready" && evmSnapshot ? "區塊 " + evmSnapshot.blockNumber.toString() + " · RPC 一致性 " + evmSnapshot.agreeingEndpoints + "/" + evmSnapshot.configuredEndpoints : evmReadStatus === "error" ? "RPC 无法连接或网络身份验证失败，不会猜测余额。" : "正在连接 " + EVM_NETWORKS[evmNetwork].label + "…"}</Text>
         {walletAddress ? <Text selectable style={styles.accountAddress}>{walletAddress}</Text> : null}
       </View>
-      <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>七鏈主網目標</Text><Text style={styles.muted}>ETH 當前只讀 · 其他鏈驗證中</Text></View>
+      <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>七鏈主網目標</Text><Text style={styles.muted}>ETH / BNB 當前只讀 · 其他鏈驗證中</Text></View>
       {chains.map((chain) => <View style={styles.chain} key={chain.symbol}><View style={[styles.coin, { backgroundColor: chain.color }]}><Text style={styles.coinText}>{chain.symbol.slice(0, 1)}</Text></View><View style={styles.chainInfo}><Text style={styles.chainName}>{chain.name}</Text><Text style={styles.mutedSmall}>{chain.amount}</Text></View><Text style={styles.chevron}>›</Text></View>)}
       <View style={styles.card}><View style={styles.rowBetween}><Text style={styles.sectionTitle}>NOVA Shield</Text><Text style={styles.liveTag}>PROTECTION</Text></View><Text style={styles.muted}>Security checks and transaction risk warnings, designed to help you stay in control.</Text><Action label="Open security center" onPress={() => setTab("Shield")} /></View>
     </>
