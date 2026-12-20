@@ -63,11 +63,6 @@ jobs:
             -scheme Development \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
             -derivedDataPath "$RUNNER_TEMP/NOVA-iOS-Test-DerivedData" \
-            -skip-testing:AppTests/AddressUriParserBaselineTests/parseBitcoinCashKeepsSchemePrefix \
-            -skip-testing:AppTests/AddressUriParserBaselineTests/parseECashKeepsSchemePrefix \
-            -skip-testing:AppTests/ThorChainWatchAccountTests/mayaWatchSeesCacaoOnly \
-            -skip-testing:AppTests/ThorChainWatchAccountTests/thorWatchSeesRuneAndThorAssets \
-            -skip-testing:AppTests/ThorChainKitManagerTests/concurrentSameAccountConstructionReturnsOneWrapper \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Build iOS Release configuration
