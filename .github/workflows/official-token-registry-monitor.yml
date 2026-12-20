@@ -1,0 +1,35 @@
+name: NOVA Shield issuer source monitor
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/check-official-token-registry.mjs"
+      - ".github/workflows/official-token-registry-monitor.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-shield-issuer-source-monitor
+  cancel-in-progress: false
+
+jobs:
+  verify-official-token-identities:
+    name: Verify curated issuer addresses against official source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check official issuer source
+        run: node scripts/check-official-token-registry.mjs
