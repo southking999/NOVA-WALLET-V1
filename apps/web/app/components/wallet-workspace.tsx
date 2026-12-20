@@ -109,7 +109,7 @@ export default function WalletWorkspace({ address, onLock }: { address: string; 
 
   const activity = (
     <div className="workspace-stack">
-      <div className="workspace-page-intro"><span className="workspace-eyebrow">TRANSACTION HISTORY</span><h2>交易记录</h2><p>按链记录发送、收款、兑换及最终确认状态。</p></div>
+      <div className="workspace-page-intro"><span className="workspace-eyebrow">TRANSACTION HISTORY</span><h2>交易记录</h2><p>按链记录发送、收款及最终确认状态。</p></div>
       <div className="workspace-empty"><span>◷</span><strong>交易记录服务尚未接入</strong><p>不会显示模拟交易。接入后将处理区块确认、重组、失败恢复和跨链最终到账状态。</p></div>
     </div>
   );
