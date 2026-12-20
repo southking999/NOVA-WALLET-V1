@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inspectEvmApprovalCall, inspectTokenIdentity, inspectTrc20ApprovalCall, inspectSolanaTokenInstruction, SOLANA_TOKEN_PROGRAM_ID } from "./shield";
+import { inspectEvmApprovalCall, inspectEvmTransaction, inspectTokenIdentity, inspectTrc20ApprovalCall, inspectSolanaTokenInstruction, SOLANA_TOKEN_PROGRAM_ID } from "./shield";
 
 const address = "0x1111111111111111111111111111111111111111";
 const spender = "0x2222222222222222222222222222222222222222";
