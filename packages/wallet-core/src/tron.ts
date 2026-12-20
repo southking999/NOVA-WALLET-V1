@@ -231,7 +231,7 @@ function integerField(fields: readonly ProtoField[], number: number): bigint {
 
 function parseTransferContract(rawData: Uint8Array): {
   from: string; to: string; amountSun: bigint; timestamp: number;
-  expiration: number; refBlockBytes: string; refBlockHash: string;
+  expiration: number; refBlockBytes: string; refBlockHash: string; refBlockNum: number | null;
 } {
   const rawFields = readFields(rawData);
   // Only accept the standard fields used by a plain TRX TransferContract.
