@@ -38,6 +38,7 @@ export interface EvmIndexedHistoryPage {
   readonly source: "Etherscan API V2";
   readonly complete: boolean;
   readonly missingCategories: readonly EvmHistoryCategory[];
+  readonly hasMore: boolean;
   readonly fetchedAt: string;
 }
 
@@ -115,6 +116,7 @@ function normalizeRow(
   const tokenSymbol = asString(row.tokenSymbol);
   const tokenId = category === "erc721" || category === "erc1155" ? asString(row.tokenID) || null : null;
   const traceId = category === "internal" ? asString(row.traceId) || null : null;
+  const logIndex = asString(row.logIndex);
   const gasUsed = asString(row.gasUsed);
   const gasPriceWei = asString(row.gasPrice);
   const inferredCategory: EvmHistoryCategory = category === "native" && asString(row.input) !== "" && asString(row.input) !== "0x"
@@ -127,7 +129,8 @@ function normalizeRow(
       inferredCategory,
       traceId ?? "",
       contractAddress ?? "",
-      tokenId ?? ""
+      tokenId ?? "",
+      logIndex
     ].join(":"),
     network,
     category: inferredCategory,
@@ -212,6 +215,7 @@ export async function fetchEvmIndexedAccountHistory(args: {
   const fetcher = args.fetcher ?? fetch;
   const items: EvmIndexedHistoryItem[] = [];
   const missingCategories: EvmHistoryCategory[] = [];
+  let hasMore = false;
 
   for (let index = 0; index < ACTIONS.length; index += 1) {
     const definition = ACTIONS[index]!;
@@ -227,6 +231,7 @@ export async function fetchEvmIndexedAccountHistory(args: {
     url.searchParams.set("apikey", apiKey);
     try {
       const rows = await parseEtherscanResult(await fetcher(url.toString(), { method: "GET" }), definition.action);
+      if (rows.length >= offset) hasMore = true;
       for (const row of rows) {
         const normalized = normalizeRow(row, args.network, address, definition.category);
         if (normalized) items.push(normalized);
@@ -260,6 +265,7 @@ export async function fetchEvmIndexedAccountHistory(args: {
     source: "Etherscan API V2",
     complete: missingCategories.length === 0,
     missingCategories,
+    hasMore,
     fetchedAt: new Date().toISOString()
   };
 }
