@@ -1,0 +1,56 @@
+name: NOVA V1 quality checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-v1-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workspace:
+    name: Workspace tests and client builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Wallet core tests
+        run: pnpm --filter @nova/wallet-core test
+
+      - name: Wallet core typecheck
+        run: pnpm --filter @nova/wallet-core typecheck
+
+      - name: Web typecheck and production build
+        run: |
+          pnpm --filter @nova/web typecheck
+          pnpm --filter @nova/web build
+
+      - name: Browser extension typecheck and build
+        run: |
+          pnpm --filter @nova/extension typecheck
+          pnpm --filter @nova/extension build
+
+      - name: Android-first mobile TypeScript check
+        run: pnpm --filter @nova/mobile typecheck

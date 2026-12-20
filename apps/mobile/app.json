@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "NOVA Wallet",
+    "slug": "nova-wallet",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "androidNavigationBar": {
+      "backgroundColor": "#03140E",
+      "barStyle": "light-content"
+    },
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.nova.wallet",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#03140E"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.nova.wallet",
+      "supportsTablet": true
+    },
+    "splash": {
+      "backgroundColor": "#03140E"
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "kotlinVersion": "1.9.25"
+          }
+        }
+      ],
+      "react-native-quick-crypto",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "NOVA Wallet uses Face ID to help protect access to your local wallet."
+        }
+      ]
+    ]
+  }
+}

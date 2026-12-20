@@ -1,0 +1,20 @@
+{
+  "name": "@nova/wallet-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@scure/bip39": "^1.6.0",
+    "viem": "^2.21.54"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.8",
+    "fake-indexeddb": "^6.0.0"
+  }
+}
