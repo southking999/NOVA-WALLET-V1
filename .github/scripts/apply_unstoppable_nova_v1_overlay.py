@@ -79,14 +79,11 @@ def scrub_android_build_credentials(source: Path) -> None:
         if replaced != 1:
             raise SystemExit(f"Refusing Android build: expected one {variable} definition, found {replaced}")
 
-    for old, new in (
-        ('storePassword = "testKeystore123"', 'storePassword = ""'),
-        ('keyPassword = "testKeystore123"', 'keyPassword = ""'),
-        ('keyAlias = "testKeystore"', 'keyAlias = "nova-reference-test"'),
-    ):
-        content = replace_exact(content, old, new, "Android upstream test signing credential")
+    # The upstream test.keystore is a non-production fixture. Keep its matching
+    # published test-only alias/password so Gradle can package an unsigned-for-release
+    # reference debug APK; never reuse this signing config for a NOVA release.
     write(source, p, content)
-    print(f"Scrubbed {count} embedded upstream provider-key fields and test signing credentials.")
+    print(f"Scrubbed {count} embedded upstream provider-key fields; retained only the upstream non-production test keystore fixture.")
 
 def apply_android(source: Path) -> None:
     verify_revision(source, ANDROID_REV)
