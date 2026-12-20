@@ -170,6 +170,7 @@ export default function TronSendFlow({ onClose }: Props) {
       const encryptedSecret = await loadEncryptedSecret();
       if (!encryptedSecret) throw new Error("WALLET_NOT_FOUND");
       const password = preparePassword;
+      setPreparePassword("");
       if (!password) throw new Error("PASSWORD_REQUIRED");
       const from = await deriveEncryptedTronAddress({
         encryptedSecret,
@@ -211,6 +212,8 @@ export default function TronSendFlow({ onClose }: Props) {
       setError("请输入钱包密码以在本机签名。");
       return;
     }
+    const signingPassword = signPassword;
+    setSignPassword("");
     setBusy(true);
     setError("");
     setNotice("");
@@ -224,7 +227,7 @@ export default function TronSendFlow({ onClose }: Props) {
       if (!encryptedSecret) throw new Error("WALLET_NOT_FOUND");
       const signed = await signEncryptedTronTransfer({
         encryptedSecret,
-        password: signPassword,
+        password: signingPassword,
         transaction: prepared.transaction,
         expected: {
           from: prepared.review.from,
@@ -257,15 +260,22 @@ export default function TronSendFlow({ onClose }: Props) {
           expectedTransactionId: signed.review.txID,
           rpc: { apiKey }
         });
-        await updateTronLocalActivity({
-          transactionId: signed.review.txID,
-          status: "broadcast-accepted"
-        });
-        await refreshActivities();
         setNotice(
           broadcast.message +
           " 节点接受广播不是交易成功；稍后请查询 SolidityNode 固化回执。"
         );
+        try {
+          await updateTronLocalActivity({
+            transactionId: signed.review.txID,
+            status: "broadcast-accepted"
+          });
+          await refreshActivities();
+        } catch {
+          setNotice(
+            broadcast.message +
+            " 但本机活动记录更新失败；请保留交易哈希并稍后手动查询。"
+          );
+        }
       } catch (broadcastError) {
         try {
           await updateTronLocalActivity({
@@ -284,6 +294,7 @@ export default function TronSendFlow({ onClose }: Props) {
     } catch (cause) {
       setError(friendlyError(cause));
     } finally {
+      setSignPassword("");
       setBusy(false);
     }
   }
