@@ -13,6 +13,19 @@ it("broadcasts only the exact approved signed transaction",async()=>{const p=awa
 const f=vi.fn(async(_input,init)=>{const b=JSON.parse(String(init?.body)) as {id:number};return new Response(JSON.stringify({jsonrpc:"2.0",id:b.id,result:keccak256(signed)}),{status:200});}) as unknown as typeof fetch;
 const r=await broadcastPreparedEvmTransfer({prepared:p,serializedTransaction:signed,fetcher:f});expect(r.acceptedEndpoints).toBe(3);});
 
+it("exposes the transaction hash when broadcast acceptance is below quorum",async()=>{
+ const p=await prepareEvmTransfer({draft:{network:"ethereum-mainnet",from:a.address,to,value:1n},fetcher:fixture()});
+ const signed=await a.signTransaction({type:"eip1559",chainId:1,nonce:p.nonce,to:p.to,value:p.value,gas:p.gasLimit,maxFeePerGas:p.maxFeePerGas,maxPriorityFeePerGas:p.maxPriorityFeePerGas});
+ const expectedHash=keccak256(signed);
+ const fetcher=vi.fn(async(input,init)=>{
+  if(String(input)!==urls[0]) return new Response("unavailable",{status:503});
+  const body=JSON.parse(String(init?.body)) as {id:number};
+  return new Response(JSON.stringify({jsonrpc:"2.0",id:body.id,result:expectedHash}),{status:200});
+ }) as unknown as typeof fetch;
+ await expect(broadcastPreparedEvmTransfer({prepared:p,serializedTransaction:signed,fetcher}))
+  .rejects.toMatchObject({message:"EVM_BROADCAST_QUORUM_NOT_REACHED",transactionHash:expectedHash,acceptedEndpoints:1});
+});
+
 it("rejects a receipt with an unknown execution status",async()=>{
  const hash=("0x"+"11".repeat(32)) as `0x${string}`;
  const fetcher=vi.fn(async(_input,init)=>{
