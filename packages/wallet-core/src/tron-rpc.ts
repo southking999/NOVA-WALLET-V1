@@ -96,25 +96,40 @@ function estimatedSerializedTransactionBytes(rawDataHex: string): number {
   return 1 + varintSize(rawDataLength) + rawDataLength + 1 + varintSize(65) + 65;
 }
 function validateOptions(options: TronRpcOptions) {
-  const endpoint = (options.endpoint ?? TRON_MAINNET_RPC).replace(/\\/+$/, "");
+  let endpoint = options.endpoint ?? TRON_MAINNET_RPC;
+  while (endpoint.endsWith("/")) endpoint = endpoint.slice(0, -1);
   let parsed: URL;
   try {
     parsed = new URL(endpoint);
   } catch {
     throw new Error("TRON_RPC_ENDPOINT_INVALID");
   }
-  if (parsed.protocol !== "https:" || parsed.hostname !== "api.trongrid.io" ||
-      parsed.username || parsed.password || parsed.search || parsed.hash) {
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.hostname !== "api.trongrid.io" ||
+    parsed.username ||
+    parsed.password ||
+    parsed.search ||
+    parsed.hash
+  ) {
     throw new Error("TRON_MAINNET_ENDPOINT_NOT_ALLOWED");
   }
   const apiKey = options.apiKey?.trim();
-  if (apiKey && (apiKey.length > 256 || /[\\r\\n]/.test(apiKey))) throw new Error("TRON_API_KEY_INVALID");
+  if (
+    apiKey &&
+    (apiKey.length > 256 ||
+      apiKey.includes(String.fromCharCode(10)) ||
+      apiKey.includes(String.fromCharCode(13)))
+  ) {
+    throw new Error("TRON_API_KEY_INVALID");
+  }
   const timeoutMs = options.timeoutMs ?? 12_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 60_000) {
     throw new Error("TRON_RPC_TIMEOUT_INVALID");
   }
   return { endpoint, ...(apiKey ? { apiKey } : {}), fetcher: options.fetcher ?? fetch, timeoutMs };
 }
+
 async function request(
   options: ReturnType<typeof validateOptions>,
   path: string,
