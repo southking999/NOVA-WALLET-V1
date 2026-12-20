@@ -280,7 +280,7 @@ export default function EvmSendFlow({ walletAddress, onClose }: Props) {
             <Text style={{ color: "#D5F5E5", fontSize: 11 }}>执行结果：{receipt.status === "success" ? "成功" : "失败"}</Text>
             <Text style={{ color: "#D5F5E5", fontSize: 11 }}>区块：{receipt.blockNumber.toString()} · 当前确认数：{receipt.confirmations.toString()}</Text>
           </> : null}
-          <TouchableOpacity accessibilityRole="button" disabled={mode === "checking" || !transactionHash} onPress={() => void checkReceipt()}
+          <TouchableOpacity accessibilityRole="button" disabled={!transactionHash} onPress={() => void checkReceipt()}
             style={{ minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 10, borderWidth: 1, borderColor: "#3C8B63", backgroundColor: "#103A28", opacity: transactionHash ? 1 : 0.5 }}>
             <Text style={{ color: "#C8EBDD", fontWeight: "700", fontSize: 11 }}>查询主网交易回执</Text>
           </TouchableOpacity>
@@ -291,7 +291,7 @@ export default function EvmSendFlow({ walletAddress, onClose }: Props) {
       ) : null}
 
       {!!error && <Text accessibilityRole="alert" style={{ color: "#FF9B9B", fontSize: 11, lineHeight: 18 }}>{error}</Text>}
-      {!!notice && <Text accessibilityRole="status" style={{ color: "#8AF0C8", fontSize: 11, lineHeight: 18 }}>{notice}</Text>}
+      {!!notice && <Text style={{ color: "#8AF0C8", fontSize: 11, lineHeight: 18 }}>{notice}</Text>}
       <TouchableOpacity disabled={busy} onPress={onClose} style={{ padding: 10, alignItems: "center" }}>
         <Text style={{ color: "#75CDAE", fontSize: 11 }}>返回钱包首页</Text>
       </TouchableOpacity>
