@@ -33,7 +33,6 @@
           }
         }
       ],
-      "react-native-quick-crypto",
       [
         "expo-secure-store",
         {
