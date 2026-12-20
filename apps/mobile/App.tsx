@@ -1,6 +1,7 @@
 import "./src/crypto-polyfill";
 import React, { useEffect, useRef, useState } from "react";
 import WalletOnboarding from "./src/WalletOnboarding";
+import EvmSendFlow from "./src/EvmSendFlow";
 import ShieldCenter from "./src/ShieldCenter";
 import NovaButton from "./src/NovaButton";
 import {
@@ -26,7 +27,7 @@ import {
 import { SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { loadEncryptedSecret, loadRecoveryPhraseBackupConfirmed } from "./src/secure-vault-storage";
 
-type Tab = "Home" | "Wallet" | "Assets" | "Shield" | "Settings";
+type Tab = "Home" | "Wallet" | "Send" | "Assets" | "Shield" | "Settings";
 type BackupStatus = "checking" | "none" | "pending" | "confirmed" | "unknown";
 
 const emerald = "#12D6A0";
@@ -284,7 +285,7 @@ export default function App() {
         <View style={styles.portfolioGlow} />
       </View>
       <View style={styles.quickGrid}>
-        <QuickCircle glyph="↗" label="发送" disabled />
+        <QuickCircle glyph="↗" label="发送" disabled={!walletAddress} onPress={() => setTab("Send")} />
         <QuickCircle glyph="↓" label="接收" disabled />
         <QuickCircle glyph="⌘" label="DApp" disabled />
         <QuickCircle glyph="•••" label="更多" onPress={() => setTab("Settings")} />
@@ -329,6 +330,8 @@ export default function App() {
       <View style={styles.row}><Action label="Back to home" onPress={() => setTab("Home")} primary /></View>
     </View>
   );
+  const renderSend = () => <EvmSendFlow walletAddress={walletAddress} onClose={() => setTab("Home")} />;
+
   const renderSettings = () => <View style={styles.card}><Text style={styles.sectionTitle}>Settings</Text><Text style={styles.muted}>NOVA Wallet · Android preview</Text><View style={styles.securityRow}><Text style={styles.securityTitle}>App version</Text><Text style={styles.muted}>0.1.0</Text></View><View style={styles.securityRow}><Text style={styles.securityTitle}>Theme</Text><Text style={styles.muted}>Deep Emerald</Text></View><View style={styles.securityRow}><Text style={styles.securityTitle}>Recovery phrase backup</Text><Text style={styles.status}>{backupStatus === "confirmed" ? "Confirmed" : backupStatus === "pending" ? "Not confirmed" : backupStatus === "none" ? "No wallet" : "Unknown"}</Text></View>{backupStatus === "pending" && <Action label="Back up recovery phrase" onPress={openBackupFlow} primary />}<Text style={styles.footnote}>NOVA will never ask you to share your recovery phrase or private key. The phrase is not sent to NOVA servers.</Text></View>;
 
   return (
@@ -336,11 +339,11 @@ export default function App() {
       <StatusBar barStyle="light-content" backgroundColor="#041510" />
       <View style={styles.header}><View style={styles.brandMark}><Text style={styles.brandMarkText}>N</Text></View><Text style={styles.brand}>NOVA</Text><View style={styles.preview}><Text style={styles.previewText}>PREVIEW</Text></View></View>
       <ScrollView contentContainerStyle={styles.content}>
-        {tab === "Home" ? renderHome() : tab === "Wallet" ? <WalletOnboarding onClose={() => setTab("Home")} onWalletReady={setWalletAddress} onBackupStatusChange={handleBackupStatusChange} backupRequestId={backupRequestId} /> : tab === "Assets" ? renderAssets() : tab === "Shield" ? <ShieldCenter walletAddress={walletAddress} incomingTokenAlerts={receivedTokenAlerts} /> : renderSettings()}
+        {tab === "Home" ? renderHome() : tab === "Wallet" ? <WalletOnboarding onClose={() => setTab("Home")} onWalletReady={setWalletAddress} onBackupStatusChange={handleBackupStatusChange} backupRequestId={backupRequestId} /> : tab === "Send" ? renderSend() : tab === "Assets" ? renderAssets() : tab === "Shield" ? <ShieldCenter walletAddress={walletAddress} incomingTokenAlerts={receivedTokenAlerts} /> : renderSettings()}
         <Text style={styles.notice}>{notice}</Text>
         <Text style={styles.footer}>NOVA WALLET · V1 DEVELOPMENT PREVIEW</Text>
       </ScrollView>
-      {tab !== "Wallet" && <View style={styles.tabBar}>{(["Home", "Wallet", "Assets", "Shield", "Settings"] as Tab[]).map((item) => <TouchableOpacity key={item} activeOpacity={0.78} onPress={() => setTab(item)} style={[styles.tab, tab === item && styles.tabActiveItem]}><Text style={[styles.tabLabel, tab === item && styles.tabActive]}>{item === "Home" ? "⌂" : item === "Wallet" ? "◉" : item === "Assets" ? "◈" : item === "Shield" ? "⬡" : "⚙"}</Text><Text style={[styles.tabName, tab === item && styles.tabActive]}>{item === "Home" ? "首頁" : item === "Wallet" ? "錢包" : item === "Assets" ? "資產" : item === "Shield" ? "Shield" : "我的"}</Text></TouchableOpacity>)}</View>}
+      {tab !== "Wallet" && <View style={styles.tabBar}>{(["Home", "Wallet", "Send", "Assets", "Shield", "Settings"] as Tab[]).map((item) => <TouchableOpacity key={item} activeOpacity={0.78} onPress={() => setTab(item)} style={[styles.tab, tab === item && styles.tabActiveItem]}><Text style={[styles.tabLabel, tab === item && styles.tabActive]}>{item === "Home" ? "⌂" : item === "Wallet" ? "◉" : item === "Send" ? "↗" : item === "Assets" ? "◈" : item === "Shield" ? "⬡" : "⚙"}</Text><Text style={[styles.tabName, tab === item && styles.tabActive]}>{item === "Home" ? "首頁" : item === "Wallet" ? "錢包" : item === "Send" ? "发送" : item === "Assets" ? "資產" : item === "Shield" ? "Shield" : "我的"}</Text></TouchableOpacity>)}</View>}
     </SafeAreaView>
   );
 }
