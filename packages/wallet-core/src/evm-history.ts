@@ -163,10 +163,15 @@ async function parseEtherscanResult(response: Response, action: string): Promise
   if (status === "1" && Array.isArray(payload.result)) {
     return payload.result.filter(isRecord);
   }
-  if (status === "0" && Array.isArray(payload.result) && /no transactions found/i.test(message)) {
+  const resultText = asString(payload.result);
+  if (
+    status === "0" &&
+    (/no transactions found/i.test(message) || /no transactions found/i.test(resultText)) &&
+    (Array.isArray(payload.result) || typeof payload.result === "string")
+  ) {
     return [];
   }
-  const description = asString(payload.result) || message || "UNKNOWN";
+  const description = resultText || message || "UNKNOWN";
   if (/rate limit|too many|throttl/i.test(description + " " + message)) {
     throw new Error("EVMSCAN_RATE_LIMITED");
   }
