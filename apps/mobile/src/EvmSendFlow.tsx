@@ -15,6 +15,10 @@ import {
   type PreparedEvmTransfer
 } from "@nova/wallet-core";
 import { loadEncryptedSecret } from "./secure-vault-storage";
+import {
+  saveLocalEvmTransactionActivity,
+  updateLocalEvmTransactionActivity
+} from "./transaction-history";
 
 type Props = { walletAddress: string; onClose: () => void };
 type EvmShieldInspection = ReturnType<typeof inspectEvmTransaction>;
@@ -157,14 +161,47 @@ export default function EvmSendFlow({ walletAddress, onClose }: Props) {
       setTransactionHash(result.transactionHash);
       setPassword("");
       setMode("sent");
-      setNotice("已取得 " + result.acceptedEndpoints + " 个 RPC 节点的广播接受结果，交易仍需等待链上回执。");
+      let historySaved = true;
+      try {
+        await saveLocalEvmTransactionActivity({
+          network: prepared.network,
+          chainId: prepared.chainId as 1 | 56,
+          transactionHash: result.transactionHash,
+          from: prepared.from,
+          to: prepared.to,
+          valueWei: prepared.value.toString(),
+          createdAt: new Date().toISOString(),
+          status: "submitted"
+        });
+      } catch {
+        historySaved = false;
+      }
+      setNotice(
+        "已取得 " + result.acceptedEndpoints + " 个 RPC 节点的广播接受结果，交易仍需等待链上回执。" +
+        (historySaved ? " 已保存到本机交易记录。" : " 但本机交易记录保存失败；请立即复制并保留交易哈希。")
+      );
     } catch (cause) {
       const uncertain = cause && typeof cause === "object" && "transactionHash" in cause &&
         typeof (cause as { transactionHash?: unknown }).transactionHash === "string";
       if (uncertain) {
-        setTransactionHash((cause as { transactionHash: string }).transactionHash);
+        const uncertainHash = (cause as { transactionHash: string }).transactionHash;
+        setTransactionHash(uncertainHash);
         setPassword("");
         setMode("uncertain");
+        try {
+          await saveLocalEvmTransactionActivity({
+            network: prepared.network,
+            chainId: prepared.chainId as 1 | 56,
+            transactionHash: uncertainHash,
+            from: prepared.from,
+            to: prepared.to,
+            valueWei: prepared.value.toString(),
+            createdAt: new Date().toISOString(),
+            status: "uncertain"
+          });
+        } catch {
+          setNotice("本机未能保存该交易记录，请先复制交易哈希并通过区块浏览器核对。");
+        }
         setError("部分节点可能已接受交易，但未达到广播共识。不要重复发送；请先查询该交易哈希。");
       } else {
         setMode("review");
@@ -188,9 +225,24 @@ export default function EvmSendFlow({ walletAddress, onClose }: Props) {
       }
       setReceipt(result);
       setMode("confirmed");
-      setNotice(result.status === "success"
-        ? "交易已执行成功。确认数仅反映当前查询结果，不等同于最终性保证。"
-        : "交易已上链，但执行结果为失败；网络费用仍可能产生。");
+      let historyUpdated = true;
+      try {
+        await updateLocalEvmTransactionActivity({
+          network,
+          transactionHash,
+          status: result.status === "success" ? "confirmed" : "reverted",
+          blockNumber: result.blockNumber.toString(),
+          confirmations: result.confirmations.toString()
+        });
+      } catch {
+        historyUpdated = false;
+      }
+      setNotice(
+        (result.status === "success"
+          ? "交易已执行成功。确认数仅反映当前查询结果，不等同于最终性保证。"
+          : "交易已上链，但执行结果为失败；网络费用仍可能产生。") +
+        (historyUpdated ? " 本机活动记录已更新。" : " 本机活动记录更新失败，请重新打开交易记录刷新。")
+      );
     } catch (cause) {
       setMode("sent");
       setError(explainError(cause));
