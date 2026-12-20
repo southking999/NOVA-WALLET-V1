@@ -53,6 +53,31 @@ describe("NOVA Shield local checks", () => {
 });
 
 
+describe("NOVA Shield EVM transaction preflight", () => {
+  it("recognizes native ETH/BNB transfers and keeps them at advisory R1", () => {
+    const result = inspectEvmTransaction({ recipient: address, value: 123n, calldata: "0x" });
+    expect(result.kind).toBe("native-transfer");
+    expect(result.transactionType).toBe("native-transfer");
+    expect(result.riskLevel).toBe("low");
+    expect(result.targetAddress).toBe(address);
+    expect(result.summary).toContain("身份与用途");
+  });
+
+  it("sends contract calldata through the approval parser", () => {
+    const result = inspectEvmTransaction({ recipient: address, value: 0n, calldata: approveData((1n << 256n) - 1n) });
+    expect(result.kind).toBe("erc20-approve");
+    expect(result.transactionType).toBe("contract-call");
+    expect(result.riskLevel).toBe("high");
+  });
+
+  it("keeps unknown contract methods at R1 and never asserts safety", () => {
+    const result = inspectEvmTransaction({ recipient: address, value: 0n, calldata: "0x12345678" });
+    expect(result.kind).toBe("unknown");
+    expect(result.riskLevel).toBe("low");
+    expect(result.summary).toContain("不会把未知调用判定为安全");
+  });
+});
+
 const tronTarget = `41${"11".repeat(20)}`;
 const tronSpender = "22".repeat(20);
 const tronApproveData = (amount: bigint) => `0x095ea7b3${tronSpender.padStart(64, "0")}${amount.toString(16).padStart(64, "0")}`;
