@@ -86,7 +86,7 @@ export default function App() {
   const [receivedTokenAlerts, setReceivedTokenAlerts] = useState<ReceivedTokenAlert[]>([]);
   const [backupStatus, setBackupStatus] = useState<BackupStatus>("checking");
   const [backupRequestId, setBackupRequestId] = useState(0);
-  const evmNetwork: EvmNetworkId = "ethereum-mainnet";
+  const [evmNetwork, setEvmNetwork] = useState<EvmNetworkId>("ethereum-mainnet");
   const [evmSnapshot, setEvmSnapshot] = useState<EvmAccountSnapshot | null>(null);
   const [evmReadStatus, setEvmReadStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
 
@@ -292,11 +292,11 @@ export default function App() {
       </View>
       <View style={styles.card}>
         <View style={styles.rowBetween}>
-          <Text style={styles.cardLabel}>ETHEREUM MAINNET · 只读数据</Text>
+          <Text style={styles.cardLabel}>{EVM_NETWORKS[evmNetwork].label.toUpperCase()} · 只读数据</Text>
           <Text style={styles.liveTag}>REAL NETWORK</Text>
         </View>
-        <Text style={styles.balance}>{!walletAddress ? "— — —" : evmReadStatus === "ready" && evmSnapshot ? formatEvmNativeBalance(evmSnapshot.balanceWei) + " ETH" : evmReadStatus === "loading" ? "读取中…" : "暂不可用"}</Text>
-        <Text style={styles.muted}>{!walletAddress ? "创建或导入本地钱包后显示真实 ETH 余额。" : evmReadStatus === "ready" && evmSnapshot ? "區塊 " + evmSnapshot.blockNumber.toString() + " · RPC 一致性 " + evmSnapshot.agreeingEndpoints + "/" + evmSnapshot.configuredEndpoints : evmReadStatus === "error" ? "RPC 无法连接或网络身份验证失败，不会猜测余额。" : "正在连接 Ethereum 主网…"}</Text>
+        <Text style={styles.balance}>{!walletAddress ? "— — —" : evmReadStatus === "ready" && evmSnapshot ? formatEvmNativeBalance(evmSnapshot.balanceWei) + " " + EVM_NETWORKS[evmNetwork].currencySymbol : evmReadStatus === "loading" ? "读取中…" : "暂不可用"}</Text>
+        <Text style={styles.muted}>{!walletAddress ? "创建或导入本地钱包后显示所选 EVM 主网的真实余额。" : evmReadStatus === "ready" && evmSnapshot ? "區塊 " + evmSnapshot.blockNumber.toString() + " · RPC 一致性 " + evmSnapshot.agreeingEndpoints + "/" + evmSnapshot.configuredEndpoints : evmReadStatus === "error" ? "RPC 无法连接或网络身份验证失败，不会猜测余额。" : "正在连接 " + EVM_NETWORKS[evmNetwork].label + "…"}</Text>
         {walletAddress ? <Text selectable style={styles.accountAddress}>{walletAddress}</Text> : null}
       </View>
       <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>七鏈主網目標</Text><Text style={styles.muted}>ETH 當前只讀 · 其他鏈驗證中</Text></View>
@@ -308,23 +308,36 @@ export default function App() {
   const renderAssets = () => (
     <View style={styles.card}>
       <Text style={styles.sectionTitle}>Account & Receive</Text>
-      <Text style={styles.muted}>本页读取真实 ETH 主网余额。发送页已接入 ETH / BNB 原生币交易准备、本地签名和广播流程，仍处于开发预览验收阶段。</Text>
+      <Text style={styles.muted}>本页可读取 Ethereum 与 BNB Smart Chain 主网原生余额。发送页已接入 ETH / BNB 原生币交易准备、本地签名和广播流程，仍处于开发预览验收阶段。</Text>
       <View style={styles.networkPicker}>
-        <View style={[styles.networkChoice, styles.networkChoiceActive]}>
-          <Text style={[styles.networkChoiceTitle, styles.networkChoiceTitleActive]}>Ethereum Mainnet</Text>
-          <Text style={styles.networkChoiceMeta}>真实主网 · ETH</Text>
-        </View>
+        {(["ethereum-mainnet", "bsc-mainnet"] as EvmNetworkId[]).map((id) => {
+          const selected = evmNetwork === id;
+          const config = EVM_NETWORKS[id];
+          return (
+            <TouchableOpacity
+              key={id}
+              activeOpacity={0.82}
+              onPress={() => setEvmNetwork(id)}
+              style={[styles.networkChoice, selected && styles.networkChoiceActive]}
+            >
+              <Text style={[styles.networkChoiceTitle, selected && styles.networkChoiceTitleActive]}>
+                {config.label}
+              </Text>
+              <Text style={styles.networkChoiceMeta}>真实主网 · {config.currencySymbol} · Chain ID {config.chainId}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
       <View style={styles.mainnetWarning}>
-        <Text style={styles.mainnetWarningTitle}>Ethereum 主网 · 真实资产网络</Text>
+        <Text style={styles.mainnetWarningTitle}>{EVM_NETWORKS[evmNetwork].label} · 真实资产网络</Text>
         <Text style={styles.mainnetWarningText}>当前仅 ETH / BNB 原生币转账流程已接入开发预览。尚未完成真机、独立安全审查及商业上线验收；请勿向此预览版本存入真钱。</Text>
       </View>
       <View style={styles.balancePanel}>
-        <Text style={styles.cardLabel}>{EVM_NETWORKS[evmNetwork].label.toUpperCase()} · ETH</Text>
+        <Text style={styles.cardLabel}>{EVM_NETWORKS[evmNetwork].label.toUpperCase()} · {EVM_NETWORKS[evmNetwork].currencySymbol}</Text>
         <Text style={styles.balance}>{!walletAddress ? "— — —" : evmReadStatus === "ready" && evmSnapshot ? formatEvmNativeBalance(evmSnapshot.balanceWei) : evmReadStatus === "loading" ? "Loading…" : "Unavailable"}</Text>
         <Text style={styles.muted}>{evmReadStatus === "ready" && evmSnapshot ? "Latest block " + evmSnapshot.blockNumber.toString() + " · RPC quorum " + evmSnapshot.agreeingEndpoints + "/" + evmSnapshot.configuredEndpoints : evmReadStatus === "error" ? "Network connection / chain verification failed." : walletAddress ? "Reading chain data…" : "Create or import an EVM wallet first."}</Text>
       </View>
-      <Text style={styles.addressLabel}>YOUR ETHEREUM ADDRESS</Text>
+      <Text style={styles.addressLabel}>YOUR EVM ADDRESS</Text>
       {walletAddress ? <Text selectable style={styles.accountAddress}>{walletAddress}</Text> : <Text style={styles.muted}>No wallet connected</Text>}
       <Text style={styles.hint}>点击并长按地址可使用 Android 系统文本选择复制。收款二维码尚未接入，不能把本屏当作完整收款功能。</Text>
       <View style={styles.row}><Action label="Back to home" onPress={() => setTab("Home")} primary /></View>
