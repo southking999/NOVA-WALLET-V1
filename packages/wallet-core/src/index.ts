@@ -17,3 +17,4 @@ export * from "./evm-signing";
 export * from "./evm-transaction";
 export * from "./tron";
 export * from "./tron-rpc";
+export * from "./evm-history";
