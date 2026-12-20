@@ -16,3 +16,4 @@ export * from "./shield-policy";
 export * from "./evm-signing";
 export * from "./evm-transaction";
 export * from "./tron";
+export * from "./tron-rpc";
