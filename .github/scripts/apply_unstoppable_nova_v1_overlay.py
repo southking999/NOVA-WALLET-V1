@@ -79,14 +79,11 @@ def scrub_android_build_credentials(source: Path) -> None:
         if replaced != 1:
             raise SystemExit(f"Refusing Android build: expected one {variable} definition, found {replaced}")
 
-    for old, new in (
-        ('storePassword = "testKeystore123"', 'storePassword = ""'),
-        ('keyPassword = "testKeystore123"', 'keyPassword = ""'),
-        ('keyAlias = "testKeystore"', 'keyAlias = "nova-reference-test"'),
-    ):
-        content = replace_exact(content, old, new, "Android upstream test signing credential")
+    # The upstream test.keystore is a non-production fixture. Keep its matching
+    # published test-only alias/password so Gradle can package an unsigned-for-release
+    # reference debug APK; never reuse this signing config for a NOVA release.
     write(source, p, content)
-    print(f"Scrubbed {count} embedded upstream provider-key fields and test signing credentials.")
+    print(f"Scrubbed {count} embedded upstream provider-key fields; retained only the upstream non-production test keystore fixture.")
 
 def apply_android(source: Path) -> None:
     verify_revision(source, ANDROID_REV)
@@ -116,6 +113,23 @@ def apply_android(source: Path) -> None:
             BlockchainType.BinanceSmartChain,
         )""",
         "Android EVM V1 chain list",
+    )
+    write(source, p, content)
+
+    # Keep the product-wide supported list aligned with the EVM manager allowlist.
+    # The upstream extension maintains a separate EVM list; changing only the manager
+    # leaves Polygon and other EVM networks exposed through BlockchainType.supported.
+    p = "walletkit/src/main/java/io/horizontalsystems/walletkit/core/MarketKitExtensions.kt"
+    content = read(source, p)
+    content = replace_regex(
+        content,
+        r"val BlockchainType\.Companion\.supported: List<BlockchainType>\s+get\(\) = listOf\([\s\S]*?\n    \)\.plus\(ChainRegistry\.all\.map \{ it\.blockchainType \}\)\.distinct\(\)",
+        """val BlockchainType.Companion.supported: List<BlockchainType>
+    get() = listOf(
+        BlockchainType.Ethereum,
+        BlockchainType.BinanceSmartChain,
+    ).plus(ChainRegistry.all.map { it.blockchainType }).distinct()""",
+        "Android product-wide supported-chain allowlist",
     )
     write(source, p, content)
 
@@ -348,6 +362,18 @@ def apply_ios(source: Path) -> None:
 
     p = "Unstoppable/Tests/Address/AddressUriParserBaselineTests.swift"
     content = read(source, p)
+    content = replace_exact(
+        content,
+        "    @Test\n    func parseBitcoinCashKeepsSchemePrefix()",
+        '    @Test(.disabled("NOVA V1 excludes Bitcoin Cash; upstream regression test retained."))\n    func parseBitcoinCashKeepsSchemePrefix()',
+        "iOS non-V1 Bitcoin Cash test exclusion",
+    )
+    content = replace_exact(
+        content,
+        "    @Test\n    func parseECashKeepsSchemePrefix()",
+        '    @Test(.disabled("NOVA V1 excludes eCash; upstream regression test retained."))\n    func parseECashKeepsSchemePrefix()',
+        "iOS non-V1 eCash test exclusion",
+    )
     content = replace_regex(
         content,
         r"    @Test\s+func parseMonero\(\) throws \{[\s\S]*?\n    \}\n",
@@ -372,6 +398,32 @@ def apply_ios(source: Path) -> None:
         "    @Test\n    func parseGarbageNoColonThrowsNoUri()",
         monero_disabled_test + "    @Test\n    func parseGarbageNoColonThrowsNoUri()",
         "iOS Monero exclusion test",
+    )
+    write(source, p, content)
+
+    p = "Unstoppable/Tests/ThorChain/ThorChainKitManagerTests.swift"
+    content = read(source, p)
+    content = replace_exact(
+        content,
+        "    @Test func concurrentSameAccountConstructionReturnsOneWrapper()",
+        '    @Test(.disabled("NOVA V1 excludes THORChain; upstream concurrency regression test retained.")) func concurrentSameAccountConstructionReturnsOneWrapper()',
+        "iOS non-V1 THORChain concurrency test exclusion",
+    )
+    write(source, p, content)
+
+    p = "Unstoppable/Tests/ThorChain/ThorChainWatchAccountTests.swift"
+    content = read(source, p)
+    content = replace_exact(
+        content,
+        "    @Test func thorWatchSeesRuneAndThorAssets()",
+        '    @Test(.disabled("NOVA V1 excludes THORChain; upstream watch-account test retained.")) func thorWatchSeesRuneAndThorAssets()',
+        "iOS non-V1 THORChain watch test exclusion",
+    )
+    content = replace_exact(
+        content,
+        "    @Test func mayaWatchSeesCacaoOnly()",
+        '    @Test(.disabled("NOVA V1 excludes MayaChain; upstream watch-account test retained.")) func mayaWatchSeesCacaoOnly()',
+        "iOS non-V1 MayaChain watch test exclusion",
     )
     write(source, p, content)
 

@@ -63,12 +63,8 @@ jobs:
             -scheme Development \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
             -derivedDataPath "$RUNNER_TEMP/NOVA-iOS-Test-DerivedData" \
-            -skip-testing:AppTests/AddressUriParserBaselineTests/parseBitcoinCashKeepsSchemePrefix \
-            -skip-testing:AppTests/AddressUriParserBaselineTests/parseECashKeepsSchemePrefix \
-            -skip-testing:AppTests/ThorChainWatchAccountTests/mayaWatchSeesCacaoOnly \
-            -skip-testing:AppTests/ThorChainWatchAccountTests/thorWatchSeesRuneAndThorAssets \
-            -skip-testing:AppTests/ThorChainKitManagerTests/concurrentSameAccountConstructionReturnsOneWrapper \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
 
       - name: Build iOS Release configuration
         working-directory: apps/ios-native/upstream
@@ -77,6 +73,7 @@ jobs:
             -workspace Wallet.xcworkspace \
             -scheme Production \
             -configuration Release-Prod \
-            -destination 'generic/platform=iOS Simulator' \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/NOVA-iOS-Production-DerivedData" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
