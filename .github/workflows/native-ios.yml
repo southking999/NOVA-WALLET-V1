@@ -63,7 +63,8 @@ jobs:
             -scheme Development \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
             -derivedDataPath "$RUNNER_TEMP/NOVA-iOS-Test-DerivedData" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
 
       - name: Build iOS Release configuration
         working-directory: apps/ios-native/upstream
