@@ -73,7 +73,7 @@ function parseInteger(value: unknown, code: string): bigint {
     if (!Number.isSafeInteger(value) || value < 0) throw new Error(code);
     return BigInt(value);
   }
-  if (typeof value === "string" && /^(?:0|[1-9]\\d*)$/.test(value)) return BigInt(value);
+  if (typeof value === "string" && /^(?:0|[1-9]\d*)$/.test(value)) return BigInt(value);
   throw new Error(code);
 }
 function optionalInteger(record: JsonRecord, key: string, code: string): bigint {
