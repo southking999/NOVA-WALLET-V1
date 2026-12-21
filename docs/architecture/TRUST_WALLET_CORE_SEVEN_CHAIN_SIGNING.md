@@ -28,7 +28,7 @@ Relevant C API:
 | BNB Smart Chain | Trust registry `smartchain` (coin id 20000714) | Registry uses the EVM path `m/44'/60'/0'/0/0`; do not substitute legacy Binance Chain coin 714 | `TWAnySignerSignWithPrivateKey` as EVM | Verify chainId 56 and all BSC transaction details; preserve Ethereum/BSC address compatibility |
 | TRON | `TWCoinTypeTron` (195) | `m/44'/195'/0'/0/0` | `TWAnySignerSignWithPrivateKey` | Validate TRON protobuf, TAPOS/expiration, fee/energy/bandwidth and TRC10/TRC20 semantics before signing |
 | Solana | `TWCoinTypeSolana` (501) | Verify both Trust registry conventions `m/44'/501'/0'` and `m/44'/501'/0'/0'` against Gem, Unstoppable and NOVA wallet imports | `TWAnySignerSignWithPrivateKey` | Verify recent blockhash, fee payer, account metas, instructions, token program and all message bytes against the review |
-| XRP Ledger | `TWCoinTypeXRP` (144) | `m/44'/144'/0'/0/0` | **TransactionCompiler external-signature flow** | Do not place private bytes in `Ripple.SigningInput.private_key`; precompute hashes, locally sign using opaque key, compile with signature + public key |
+| XRP Ledger | `TWCoinTypeXRP` (144) | `m/44'/144'/0'/0/0` | **TransactionCompiler external-signature flow** | Do not place private bytes in `Ripple.SigningInput.private_key`; precompute hashes, sign the complete 65-byte recoverable signature with the opaque key object, compile with signature + public key. Trust Core's XRP compiler consumes this 65-byte representation |
 | Stellar | `TWCoinTypeStellar` (148) | `m/44'/148'/0'` (also validate SEP-5 import compatibility) | **TransactionCompiler external-signature flow** | Do not place private bytes in `Stellar.SigningInput.private_key`; preserve Stellar network passphrase, sequence, fee, memo and operation list |
 
 These are derivation candidates and API routes, not proof that the whole NOVA flow is implemented. Derivation path selection must be a versioned compatibility policy, verified with independent golden vectors from NOVA, Gem, Unstoppable and mainstream wallet imports before production create/import is enabled.
@@ -42,7 +42,7 @@ Trust Core provides a safer external-signature interface:
 1. Build and validate a chain-specific `SigningInput` protobuf with no private key bytes.
 2. Call `TWTransactionCompilerPreImageHashes(coinType, inputData)` and decode its `PreSigningOutput`. Reject any non-OK error or missing/empty preimage.
 3. Use `TWHDWalletGetKey` to obtain the opaque `TWPrivateKey*` object and obtain the public key with `TWPrivateKeyGetPublicKey`.
-4. Sign each exact preimage hash with `TWPrivateKeySign` using the chain's required curve (XRP: secp256k1; Stellar: Ed25519).
+4. Sign each exact preimage hash with the opaque Trust Core private-key object using the chain's required curve (XRP: secp256k1 and a 65-byte recoverable signature; Stellar: Ed25519 and a 64-byte signature).
 5. Call `TWTransactionCompilerCompileWithSignatures` (or its explicit-public-key-type variant) with the original input, signature(s) and matching public key(s).
 6. Decode the resulting chain-specific `SigningOutput`; verify the encoded transaction matches the exact input that was previewed. Delete key, public-key, data and vector objects on every success/error path.
 
@@ -50,7 +50,7 @@ Trust Core contains source tests for this external-signature flow:
 - Stellar: https://github.com/trustwallet/wallet-core/blob/71059267f03eaf5f4024da36aa9717857ebdadc7/tests/chains/Stellar/TransactionCompilerTests.cpp
 - XRP: https://github.com/trustwallet/wallet-core/blob/71059267f03eaf5f4024da36aa9717857/tests/chains/XRP/TransactionCompilerTests.cpp
 
-The test vectors prove that the library has the compiler route. NOVA still needs adapter tests using only the on-device opaque key object and no private-key bytes in serialized protobuf, plus malformed-input, mismatched-key, empty-preimage, signature-count and wrong-network tests.
+The test vectors prove that the library has the compiler route; the XRP compiler test uses the full 65-byte recoverable signature returned by `PrivateKey::sign`, then serializes the final transaction's DER signature itself. NOVA still needs adapter tests using only the on-device opaque key object and no private-key bytes in serialized protobuf, plus malformed-input, mismatched-key, empty-preimage, signature-count and wrong-network tests.
 
 ## 4. Canonical NOVA adapter interface
 

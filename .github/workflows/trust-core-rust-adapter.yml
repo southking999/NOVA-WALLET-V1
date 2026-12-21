@@ -1,0 +1,51 @@
+name: NOVA Trust Core Rust crypto adapter
+
+on:
+  pull_request:
+    branches: [main, feature/integrated-wallet-foundation]
+    paths:
+      - "packages/nova-trust-core/**"
+      - "third_party/trust-wallet-core"
+      - ".github/workflows/trust-core-rust-adapter.yml"
+  push:
+    branches: [feature/trust-core-rust-crypto-adapter]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-trust-core-adapter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-rust-adapter:
+    name: Test pinned Trust Core key-object adapter
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout NOVA and pinned Trust Core source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Verify upstream keypair source pin
+        shell: bash
+        run: |
+          test "$(git -C third_party/trust-wallet-core rev-parse HEAD)" = "71059267f03eaf5f4024da36aa9717857ebdadc7"
+          grep -q 'name = "tw_keypair"' third_party/trust-wallet-core/rust/tw_keypair/Cargo.toml
+
+      - name: Format check
+        run: cargo fmt --manifest-path packages/nova-trust-core/Cargo.toml -- --check
+
+      - name: Run unit and reference-vector tests
+        run: cargo test --manifest-path packages/nova-trust-core/Cargo.toml
+
+      - name: Run Clippy
+        run: cargo clippy --manifest-path packages/nova-trust-core/Cargo.toml --all-targets -- -D warnings
