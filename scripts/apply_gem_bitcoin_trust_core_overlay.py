@@ -47,6 +47,13 @@ def write_text(path: Path, source: str) -> None:
     path.write_text(source, encoding="utf-8", newline="\n")
 
 
+def replace_count(source: str, old: str, new: str, expected_count: int, label: str) -> str:
+    count = source.count(old)
+    if count != expected_count:
+        fail(f"Expected {expected_count} exact source anchors for {label}, found {count}")
+    return source.replace(old, new, expected_count)
+
+
 def verify_pins() -> None:
     if not GEM.is_dir():
         fail("Gem Wallet submodule is missing; initialize recursive submodules first")
@@ -84,13 +91,15 @@ def apply_cargo_overlay() -> None:
 
     source = replace_once(
         source,
-        'signer = ["dep:bech32", "dep:bitcoin", "dep:gem_encoding", "dep:gem_hash"]\n',
+        'signer = ["dep:bech32", "dep:bitcoin", "dep:gem_encoding", "dep:gem_hash", "dep:nova-trust-core", "dep:zeroize"]\n',
         'signer = ["dep:bech32", "dep:bitcoin", "dep:gem_encoding", "dep:gem_hash", "dep:nova-trust-core"]\n',
         "enable NOVA Trust Core adapter with Bitcoin signer feature",
     )
     source = replace_once(
         source,
-        'bitcoin = { workspace = true, optional = true }\n',
+        'bitcoin = { workspace = true, optional = true }\n'
+        'nova-trust-core = { path = "../../../../../packages/nova-trust-core", optional = true }\n'
+        'zeroize = { workspace = true, optional = true }\n',
         'bitcoin = { workspace = true, optional = true }\n'
         'nova-trust-core = { path = "../../../../../packages/nova-trust-core", optional = true }\n',
         "add optional NOVA Trust Core dependency",
@@ -198,23 +207,15 @@ impl Drop for ZeroizedSecretKey {
         "remove local secp signing context from standard transaction signer",
     )
 
-    source = replace_once(
+    source = replace_count(
         source,
         '''                    let signature = der_signature(secp, secret_key, Message::from(sighash), EcdsaSighashType::All.to_u32() as u8);''',
         '''                    let signature = private_key
                         .sign_bitcoin_digest_rs(&sighash.to_byte_array())
                         .map_err(|_| SignerError::signing_error("Trust Core Bitcoin signature failed"))?;
                     let signature = der_signature_from_compact(signature, EcdsaSighashType::All.to_u32() as u8)?;''',
-        "use Trust Core for legacy Bitcoin sighash signature",
-    )
-    source = replace_once(
-        source,
-        '''                    let signature = der_signature(secp, secret_key, Message::from(sighash), EcdsaSighashType::All.to_u32() as u8);''',
-        '''                    let signature = private_key
-                        .sign_bitcoin_digest_rs(&sighash.to_byte_array())
-                        .map_err(|_| SignerError::signing_error("Trust Core Bitcoin signature failed"))?;
-                    let signature = der_signature_from_compact(signature, EcdsaSighashType::All.to_u32() as u8)?;''',
-        "use Trust Core for SegWit v0 Bitcoin sighash signature",
+        2,
+        "route legacy and SegWit v0 Bitcoin signing through Trust Core",
     )
 
     source = replace_once(
@@ -240,6 +241,12 @@ impl Drop for ZeroizedSecretKey {
         'use bitcoin::{\n',
         'use bitcoin::{\n    hashes::Hash as _,\n',
         "import Bitcoin hash digest serialization",
+    )
+    source = replace_once(
+        source,
+        '    secp256k1::{Message, PublicKey as Secp256k1PublicKey, Secp256k1, SecretKey, Signing},\n',
+        '    secp256k1::PublicKey as Secp256k1PublicKey,\n',
+        "remove local Bitcoin signing primitives",
     )
     write_text(path, source)
 
