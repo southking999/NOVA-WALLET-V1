@@ -6,7 +6,9 @@ on:
     paths:
       - ".github/workflows/gem-native-app-integration.yml"
       - "scripts/apply_gem_trust_core_overlay.py"
+      - "scripts/apply_unstoppable_gem_android_overlay.py"
       - "packages/nova-trust-core/**"
+      - "apps/android-native/upstream"
       - "third_party/gem-wallet"
       - "third_party/trust-wallet-core"
   pull_request:
@@ -96,6 +98,9 @@ jobs:
 
       - name: Apply Trust Wallet Core as Gem's canonical signer
         run: python scripts/apply_gem_trust_core_overlay.py
+
+      - name: Integrate Unstoppable seven-chain WalletKit into Gem Android
+        run: python scripts/apply_unstoppable_gem_android_overlay.py
 
       - name: Install Gem Android toolchains
         working-directory: third_party/gem-wallet/android
