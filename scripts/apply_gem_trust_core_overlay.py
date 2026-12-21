@@ -308,6 +308,14 @@ def main() -> None:
     apply_cargo_overlay()
     apply_secp256k1_overlay()
     apply_ed25519_overlay()
+
+    # Respect Gem's own rustfmt configuration (max width and style options)
+    # so this overlay does not impose NOVA's formatting on upstream source.
+    subprocess.run(
+        ["cargo", "fmt", "--manifest-path", str(GEM / "core/Cargo.toml")],
+        cwd=ROOT,
+        check=True,
+    )
     print("PASS: Gem secp256k1 and Ed25519 signer helpers now use the NOVA Trust Core adapter.")
     print("NOTE: chain transaction serialization and Bitcoin-specific script/SIGHASH handling remain in Gem and require separate tests.")
 
