@@ -147,3 +147,63 @@ A branded preview or internal alpha is not a production wallet and must be label
 - iOS WalletConnect origin verifier test: https://github.com/horizontalsystems/unstoppable-wallet-ios/blob/master/Unstoppable/Tests/WalletConnect/WCVerifyOriginVerifierTests.swift
 - iOS configuration template: https://github.com/horizontalsystems/unstoppable-wallet-ios/blob/master/Unstoppable/Unstoppable/Configuration/Config.template.xcconfig
 - Third-party Android signing-review assessment: https://wallets.coinspect.com/reports/unstoppable-wallet-android/
+
+
+## 6. NOVA white-label remediation policy (approved direction)
+
+The remediation objective is **preserve wallet usability while removing inherited NOVA-inappropriate configuration and strengthening review boundaries**. Do not remove a chain, signer, key format, or transaction path merely to make the white-label change easier.
+
+### 6.1 Changes that should not require wallet-core redesign
+
+- Replace app name, package/bundle identifiers, URLs, support contacts, social links, WalletConnect metadata and app icons with NOVA-owned values.
+- Remove upstream test signing configurations and fixed test keystores from distributable build paths. Create NOVA release signing outside the public repository; CI must use protected signing material and must not print it.
+- Remove inherited upstream API credentials and endpoints from NOVA build configuration. Introduce typed NOVA provider configuration with explicit required/optional status, per-environment values, quota/availability notes and fallback behavior.
+- Keep provider credentials out of Git. Assume any credential compiled into a public mobile binary can be extracted; use public, restricted client identifiers only where unavoidable, and route secret-bearing operations through a controlled service where architecture requires it.
+- Keep the chain adapters, address derivation, transaction serialization and signing implementations unchanged unless a separate defect is reproduced and covered by tests.
+
+### 6.2 Keychain and Android Keystore compatibility gates
+
+- Do not change the existing wallet encryption format or key derivation path as part of branding/config cleanup.
+- Before changing Keychain accessibility, write migration tests for existing installations and explicit recovery behavior for devices without a passcode, passcode removal, reinstall and device replacement.
+- If an accessibility change is necessary, implement a versioned migration with a tested recovery route; never silently delete or overwrite a keychain item when access fails.
+- Android Keystore changes must preserve existing encrypted-wallet unlock and restore compatibility. Verify authentication timeout, biometric enrollment changes, device credential fallback, backup/restore and hardware-backed status on representative devices.
+- Acceptance requires old-wallet unlock, new-wallet create/import, address derivation parity, signing test vectors and no secret-bearing logs.
+
+### 6.3 Signing review and DApp origin handling
+
+- Require full transaction/message payload review before enabling the final confirmation action. The review must include decoded intent and raw/unknown data where applicable.
+- Missing or unknown DApp origin verification is not a verified-safe result. Display an R1 caution with the evidence state; do not silently mark safe.
+- Do not change the user's final authority: Shield warnings and any narrowly scoped authorization reminder remain advisory. Protocol-invalid transactions are handled by the wallet core as protocol errors, not by Shield behavior restrictions.
+
+## 7. Third-party service inventory and NOVA ownership policy
+
+The upstream Android build configuration and iOS configuration template expose multiple categories of external dependencies. These are not all "swap services":
+
+1. **Blockchain RPC / node access:** Ethereum/EVM RPC, Alchemy, TronGrid, FastNear and chain-specific endpoints. These provide blockchain reads/broadcast transport. NOVA must select and own its provider accounts/endpoints, support user-configurable RPC where feasible, and maintain fallbacks. RPC operators can observe network metadata and queried public addresses; no private key or mnemonic is sent.
+2. **Explorer / transaction-history APIs:** Etherscan, BscScan, Blockscout and chain-specific explorer APIs. Used for history, metadata or verification—not custody. NOVA must use NOVA-owned credentials or public endpoints with quotas and clear fallback behavior.
+3. **WalletConnect infrastructure:** project identifier / relay connectivity for DApp sessions. This is a connectivity service, not a swap venue. NOVA must create its own project identity and app metadata; it must not reuse upstream project credentials.
+4. **Market, token metadata and analytics:** BlocksDecoded/market endpoints, cryptocurrency metadata feeds, rate sources and similar services. These are optional presentation/indexing dependencies, not wallet-core requirements. Replace with NOVA-selected providers or clearly mark unavailable; do not make transaction signing depend on price/market APIs.
+5. **Swap / routing / liquidity integrations:** upstream code/config includes a USwap API service and provider integrations/metadata for DEX and routing venues such as 1inch, Uniswap, PancakeSwap, Jupiter, LI.FI, THORChain and other chain-specific venues. The exact active provider set is platform/version/config dependent; do not assume every listed provider is enabled on every chain.
+6. **Threat intelligence / domain reputation / risk data:** examples in the iOS template include security and domain reputation API configuration. These may support NOVA Shield but must be optional, evidence-attributed and never receive secrets.
+
+### 7.1 NOVA Swap commercial requirement
+
+NOVA must not simply ship the upstream USwap backend/account, upstream API keys, or upstream-branded swap routing as its commercial swap product.
+
+Target architecture:
+- NOVA owns the swap entry point, quote orchestration, fee policy, provider selection, user disclosure and transaction review.
+- Liquidity may still come from independent decentralized protocols/venues (e.g. Uniswap, PancakeSwap, Jupiter or THORChain) where appropriate. Replacing the venue with a NOVA-owned smart contract is not automatically safer or more profitable and requires separate audits and chain-specific deployment.
+- Add a transparent NOVA service fee / integrator fee only where the selected protocol or router supports it and where legally/commercially permitted. Show the fee, recipient, route, minimum received, price impact, network fee and any approval transaction before signing.
+- Fee recipient contracts/addresses must be NOVA-controlled, chain-specific, reviewed and tested. Never silently alter the destination or transaction payload.
+- No fee is collected on wallet transfers or ordinary receives. Swap is an optional separate feature.
+- Build a provider adapter interface so venues can be added/removed without changing wallet key storage or signing core. Quote service downtime must not break ordinary wallet send/receive.
+- Before enabling revenue collection, verify provider terms, affiliate/integrator fee support, routing economics, legal obligations, slippage/MEV exposure and user disclosure. Do not promise revenue until a real executed route and fee receipt are independently verified.
+
+### 7.2 Remediation sequence and acceptance
+
+A. Inventory every Android/iOS endpoint, credential name, SDK, permission and provider; classify as core-required, optional, or remove.
+B. Replace brand metadata and provider configuration with NOVA-owned values; remove upstream test signing keys and inherited credentials from NOVA release builds.
+C. Implement NOVA-owned swap orchestration/fee architecture as an isolated optional module; retain audited third-party DEX liquidity venues behind adapters rather than embedding an unreviewed NOVA exchange contract.
+D. Add compatibility tests before touching key storage, signing or chain adapters.
+E. Build Android and iOS release candidates; run chain-by-chain regression and verify old-wallet recovery, DApp review, RPC failover and swap fee disclosure.
+F. Keep production release blocked until security, license/SBOM, signing-key custody, mainnet transaction and privacy acceptance gates pass.
