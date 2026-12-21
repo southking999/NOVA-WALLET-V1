@@ -91,18 +91,17 @@ def apply_cargo_overlay() -> None:
 
     source = replace_once(
         source,
+        'signer = ["dep:bech32", "dep:bitcoin", "dep:gem_encoding", "dep:gem_hash"]\n',
         'signer = ["dep:bech32", "dep:bitcoin", "dep:gem_encoding", "dep:gem_hash", "dep:nova-trust-core", "dep:zeroize"]\n',
-        'signer = ["dep:bech32", "dep:bitcoin", "dep:gem_encoding", "dep:gem_hash", "dep:nova-trust-core"]\n',
-        "enable NOVA Trust Core adapter with Bitcoin signer feature",
+        "enable NOVA Trust Core and zeroize dependencies with Bitcoin signer feature",
     )
     source = replace_once(
         source,
+        'bitcoin = { workspace = true, optional = true }\n',
         'bitcoin = { workspace = true, optional = true }\n'
         'nova-trust-core = { path = "../../../../../packages/nova-trust-core", optional = true }\n'
         'zeroize = { workspace = true, optional = true }\n',
-        'bitcoin = { workspace = true, optional = true }\n'
-        'nova-trust-core = { path = "../../../../../packages/nova-trust-core", optional = true }\n',
-        "add optional NOVA Trust Core dependency",
+        "add optional NOVA Trust Core and zeroize dependencies",
     )
     write_text(path, source)
 
