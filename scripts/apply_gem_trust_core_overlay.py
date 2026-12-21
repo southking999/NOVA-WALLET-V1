@@ -20,6 +20,7 @@ EXPECTED_BLOBS = {
     "core/crates/signer/Cargo.toml": "9770a9ade59aaf5c065b56c5ab0f1bee736e808c",
     "core/crates/signer/src/secp256k1.rs": "6dfe22406c1888f05ddc0f26e7ef940901be4277",
     "core/crates/signer/src/ed25519.rs": "f46904a505b80b3b50f28fa442919cedb177cf97",
+    "core/crates/gem_solana/src/provider/transaction_mapper.rs": "bc672fe2827259bb9d1c8bc9c88723dd74be2750",
 }
 
 
@@ -212,6 +213,22 @@ fn parse_secret_key(private_key: &[u8]) -> Option<SecretKey> {
     write_text(path, source)
 
 
+def apply_solana_copy_lint_fix() -> None:
+    """Remove one redundant clone on a Copy transaction state in pinned Gem."""
+    relative = "core/crates/gem_solana/src/provider/transaction_mapper.rs"
+    path = GEM / relative
+    source = path.read_text(encoding="utf-8")
+    if "(failed.transaction_type.clone(), failed.state," in source:
+        return
+    source = replace_once(
+        source,
+        "(failed.transaction_type.clone(), failed.state.clone(),",
+        "(failed.transaction_type.clone(), failed.state,",
+        "remove upstream clone-on-Copy for TransactionState",
+    )
+    write_text(path, source)
+
+
 def apply_ed25519_overlay() -> None:
     path = GEM / "core/crates/signer/src/ed25519.rs"
     source = path.read_text(encoding="utf-8")
@@ -305,6 +322,7 @@ def main() -> None:
     apply_cargo_overlay()
     apply_secp256k1_overlay()
     apply_ed25519_overlay()
+    apply_solana_copy_lint_fix()
 
     # Respect Gem's own rustfmt configuration (max width and style options)
     # so this overlay does not impose NOVA's formatting on upstream source.
