@@ -150,19 +150,22 @@ impl TrustCorePrivateKey {
         Ok(signature)
     }
 
-    /// XRP external-signature flow: compact RS. The XRP compiler serializes
-    /// the chain-specific DER signature and transaction envelope.
-    pub fn sign_xrp_digest(&self, digest: &[u8]) -> Result<[u8; 64], CryptoError> {
+    /// XRP external-signature flow. Trust Core's TransactionCompiler
+    /// accepts the same 65-byte recoverable signature returned by PrivateKey::sign;
+    /// it constructs the chain-specific DER signature and transaction envelope.
+    pub fn sign_xrp_digest(&self, digest: &[u8]) -> Result<[u8; 65], CryptoError> {
+        self.sign_secp256k1_recoverable(digest)
+    }
+
+    /// Bitcoin per-input SIGHASH signing: raw compact RS only.
+    /// This is not a complete Bitcoin transaction signature. NOVA's Bitcoin
+    /// adapter must encode the required DER signature plus SIGHASH suffix and
+    /// validate scripts/witnesses, fee, change and the final transaction.
+    pub fn sign_bitcoin_digest_rs(&self, digest: &[u8]) -> Result<[u8; 64], CryptoError> {
         let signature = self.sign_secp256k1_recoverable(digest)?;
         let mut compact = [0u8; 64];
         compact.copy_from_slice(&signature[..64]);
         Ok(compact)
-    }
-
-    /// Bitcoin per-input SIGHASH signing: compact RS. The Bitcoin adapter
-    /// remains responsible for SIGHASH suffix, DER and witness/script encoding.
-    pub fn sign_bitcoin_digest(&self, digest: &[u8]) -> Result<[u8; 64], CryptoError> {
-        self.sign_xrp_digest(digest)
     }
 
     /// Taproot Schnorr digest signing.
@@ -218,7 +221,7 @@ mod tests {
     }
 
     #[test]
-    fn ethereum_v_is_normalized_and_xrp_uses_compact_rs() {
+    fn ethereum_v_is_normalized_and_xrp_keeps_full_recoverable_signature() {
         let secret = decode_hex("afeefca74d9a325cf1d6b6911d61a65c32afa8e02bd5e78e2e4ac2910bab45f5");
         let key =
             TrustCorePrivateKey::from_zeroizing_secret(Zeroizing::new(secret), KeyCurve::Secp256k1)
@@ -226,7 +229,10 @@ mod tests {
         let digest = keccak256(b"hello");
         let eth = key.sign_ethereum_digest(&digest).unwrap();
         assert!(matches!(eth[64], 27 | 28));
-        assert_eq!(&eth[..64], &key.sign_xrp_digest(&digest).unwrap());
+        let xrp = key.sign_xrp_digest(&digest).unwrap();
+        assert_eq!(xrp.len(), 65);
+        assert!(matches!(xrp[64], 0 | 1));
+        assert_eq!(&eth[..64], &xrp[..64]);
     }
 
     #[test]
