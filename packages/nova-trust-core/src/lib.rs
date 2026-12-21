@@ -276,16 +276,12 @@ mod tests {
         let short = vec![1u8; 24];
         let mut full = vec![0u8; 8];
         full.extend_from_slice(&short);
-        let short_key = TrustCorePrivateKey::from_zeroizing_secret(
-            Zeroizing::new(short),
-            KeyCurve::Secp256k1,
-        )
-        .unwrap();
-        let full_key = TrustCorePrivateKey::from_zeroizing_secret(
-            Zeroizing::new(full),
-            KeyCurve::Secp256k1,
-        )
-        .unwrap();
+        let short_key =
+            TrustCorePrivateKey::from_zeroizing_secret(Zeroizing::new(short), KeyCurve::Secp256k1)
+                .unwrap();
+        let full_key =
+            TrustCorePrivateKey::from_zeroizing_secret(Zeroizing::new(full), KeyCurve::Secp256k1)
+                .unwrap();
         let digest = [7u8; 32];
         assert_eq!(
             short_key.sign_secp256k1_recoverable(&digest).unwrap(),
