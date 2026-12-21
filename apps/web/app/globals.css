@@ -316,3 +316,46 @@ button{cursor:pointer}
   .workspace-pending{font-size:7px;padding:4px 5px}
   .workspace-provider-grid{grid-template-columns:1fr}
 }
+
+
+/* NOVA Emerald Gold — deliberate signature luxury treatment */
+:root{
+  --bg:#06130d;--bg-soft:#0a1d13;--panel:#102719;--panel-2:#173522;
+  --line:rgba(222,181,91,.34);--line-strong:rgba(244,205,112,.72);
+  --text:#fff8e8;--muted:#c0b38f;--muted-2:#8f805c;
+  --mint:#d6ad52;--mint-bright:#ffe39a;--amber:#f2c96f;--red:#ff8b79;
+}
+body{background:radial-gradient(ellipse at 70% -8%,rgba(29,102,62,.42),transparent 44%),radial-gradient(ellipse at 12% 72%,rgba(104,72,23,.12),transparent 40%),#06130d}
+.sidebar{background:linear-gradient(180deg,#0b2115,#06140d);border-right:2px solid rgba(208,164,68,.58)}
+.sidebar-brand{color:#f5d98e;text-shadow:0 2px 18px rgba(224,181,83,.2)}
+.brand-mark{background:linear-gradient(145deg,#ffe6a0 0%,#bd8b2f 45%,#684512 100%);border:2px solid #f8d77f;box-shadow:0 0 25px rgba(227,177,71,.34),inset 0 1px 0 rgba(255,255,255,.55)}
+.brand-mark span{color:#17301d;text-shadow:0 1px 0 rgba(255,238,181,.5)}
+.sidebar-caption,.section-kicker{color:#e4bd68}
+.side-nav button.active{background:linear-gradient(100deg,rgba(170,123,36,.32),rgba(67,53,22,.34));border:1px solid rgba(236,196,105,.55);box-shadow:inset 4px 0 0 #e7bd60,0 0 18px rgba(193,145,51,.1)}
+.side-nav button.active span,.panel-link{color:#f1ce7b}
+.sidebar-security{border:2px solid rgba(218,174,79,.62);background:linear-gradient(145deg,#183923,#0a2014)}
+.topbar{border-bottom:2px solid rgba(211,169,78,.4);background:rgba(5,20,12,.82)}
+.mainnet-pill,.preview-pill{border-color:rgba(225,183,91,.55);color:#f0d58f}
+.workspace-heading h1{color:#fff3d4;text-shadow:0 2px 18px rgba(209,163,66,.12)}
+.account-chip{border:1px solid rgba(221,179,83,.5);color:#f1d99c}
+.portfolio-hero{border:3px solid #c99a3f;border-radius:25px;background:radial-gradient(circle at 78% 34%,rgba(173,125,34,.24),transparent 29%),linear-gradient(115deg,#174329 0%,#0b2c19 58%,#071b10 100%);box-shadow:0 18px 48px rgba(0,0,0,.35),0 0 0 1px rgba(255,225,147,.18),inset 0 1px 0 rgba(255,235,180,.2)}
+.portfolio-hero:before{border-color:rgba(243,204,117,.23);box-shadow:0 0 0 28px rgba(231,188,89,.045),0 0 0 76px rgba(231,188,89,.03),0 0 90px rgba(231,188,89,.12)}
+.hero-copy h1 em{color:#f4d17c;text-shadow:0 0 26px rgba(240,198,103,.25)}
+.hero-core{background:linear-gradient(145deg,rgba(246,211,126,.36),rgba(105,72,19,.78));border:2px solid #e8c16c;box-shadow:0 0 48px rgba(223,177,77,.3),inset 0 1px 0 rgba(255,255,255,.3)}
+.hero-ring{border-color:rgba(240,204,120,.4)}
+.quick-action{border:2px solid rgba(213,169,73,.56);background:linear-gradient(145deg,#173b24,#0b2114);color:#f6e5b7;box-shadow:inset 0 1px 0 rgba(255,231,173,.12)}
+.quick-icon{background:linear-gradient(145deg,#d9ad50,#75501a);border:2px solid #f2d17d;color:#1b2b18;box-shadow:0 0 18px rgba(222,174,71,.22)}
+.panel,.wallet-state-panel{border:2px solid rgba(203,159,67,.48);background:linear-gradient(150deg,rgba(19,52,30,.97),rgba(7,25,14,.98));box-shadow:0 16px 42px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,231,172,.08)}
+.chain-row{border-top-color:rgba(211,171,83,.2)}
+.shield-panel{border:3px solid #d6aa50;background:radial-gradient(circle at 85% 0,rgba(192,144,46,.24),transparent 35%),linear-gradient(145deg,#19452a,#092515);box-shadow:0 18px 42px rgba(0,0,0,.26),0 0 24px rgba(201,157,63,.12),inset 0 1px 0 rgba(255,233,173,.18)}
+.shield-emblem{border:2px solid #f1cf79;background:linear-gradient(145deg,#d9ae53,#76501a);box-shadow:0 0 25px rgba(224,178,77,.28);color:#18301d}
+.shield-link{color:#f1d184}
+.shield-page-hero{border:3px solid #c99a3f;background:radial-gradient(circle at 86% 20%,rgba(193,143,44,.27),transparent 30%),linear-gradient(130deg,#19472b,#082314);box-shadow:0 18px 42px rgba(0,0,0,.25)}
+.shield-module-grid article{border:2px solid rgba(204,159,67,.42);background:linear-gradient(150deg,#153a24,#091f13)}
+.module-icon{background:linear-gradient(145deg,#d5a74a,#704a17);border:2px solid #f0cd76;color:#1b301d}
+.primary-button{border:2px solid #ffe39a;background:linear-gradient(100deg,#f3d17a,#bd8d35);color:#1a2c18;box-shadow:0 8px 24px rgba(193,145,51,.2)}
+.primary-button:hover{background:linear-gradient(100deg,#ffe7a4,#d5a54b)}
+.ghost-button{border:2px solid rgba(222,181,91,.58);color:#f3dfae;background:rgba(5,26,14,.7)}
+.mobile-nav{border:2px solid rgba(214,171,78,.58);background:rgba(5,19,11,.96)}
+.mobile-nav button.active{color:#f4d17c}
+@media(max-width:900px){.portfolio-hero{border-width:2px}.shield-panel{border-width:2px}}
