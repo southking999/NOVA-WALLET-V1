@@ -1,0 +1,13 @@
+[package]
+name = "nova-trust-core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "NOVA local-only cryptographic adapter over the pinned Trust Wallet Core Rust keypair implementation"
+
+[dependencies]
+tw_keypair = { path = "../../third_party/trust-wallet-core/rust/tw_keypair" }
+zeroize = "1.8.2"
+
+[dev-dependencies]
+tw_hash = { path = "../../third_party/trust-wallet-core/rust/tw_hash" }
