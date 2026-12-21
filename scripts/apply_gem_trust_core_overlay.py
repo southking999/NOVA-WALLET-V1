@@ -81,12 +81,9 @@ def apply_cargo_overlay() -> None:
     source = path.read_text(encoding="utf-8")
     if "nova-trust-core" in source:
         return
-    source = replace_once(
-        source,
-        'ed25519-dalek = { workspace = true, default-features = false, features = ["zeroize"] }\n',
-        "",
-        "remove direct ed25519-dalek signer dependency",
-    )
+    # Keep ed25519-dalek for Gem's legacy keypair import/export validation
+    # helpers (private_key/chain.rs and private_key/encoding.rs). Production
+    # Ed25519 signing and public-key derivation are routed through Trust Core.
     source = replace_once(
         source,
         'primitives = { path = "../primitives" }\n',
