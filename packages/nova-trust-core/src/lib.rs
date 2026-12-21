@@ -69,14 +69,34 @@ impl TrustCorePrivateKey {
     /// Consume a short-lived zeroizing buffer and move its allocation into
     /// Trust Core's ZeroizeOnDrop private-key object.
     pub fn from_zeroizing_secret(
-        mut secret: Zeroizing<Vec<u8>>,
+        secret: Zeroizing<Vec<u8>>,
         curve: KeyCurve,
     ) -> Result<Self, CryptoError> {
-        if !TrustPrivateKey::is_valid(secret.as_slice(), curve.trust_curve()) {
+        // Preserve Gem's legacy secp256k1 import behavior: keys from 24..32
+        // bytes are interpreted as big-endian integers and left-padded to 32.
+        // Ed25519 and Schnorr seeds must be exactly the curve's 32-byte size.
+        let mut normalized_secret = match curve {
+            KeyCurve::Secp256k1 => {
+                if !(24..=32).contains(&secret.len()) {
+                    return Err(CryptoError::InvalidPrivateKey);
+                }
+                let mut padded = Zeroizing::new(vec![0u8; 32]);
+                padded[32 - secret.len()..].copy_from_slice(secret.as_slice());
+                padded
+            }
+            KeyCurve::Ed25519 | KeyCurve::Schnorr => {
+                if secret.len() != 32 {
+                    return Err(CryptoError::InvalidPrivateKey);
+                }
+                secret
+            }
+        };
+
+        if !TrustPrivateKey::is_valid(normalized_secret.as_slice(), curve.trust_curve()) {
             return Err(CryptoError::InvalidPrivateKey);
         }
 
-        let owned_bytes = std::mem::take(&mut *secret);
+        let owned_bytes = std::mem::take(&mut *normalized_secret);
         let inner =
             TrustPrivateKey::new(owned_bytes).map_err(|_| CryptoError::InvalidPrivateKey)?;
         Ok(Self { inner, curve })
@@ -248,6 +268,28 @@ mod tests {
         assert_eq!(
             encode_hex(&key.sign_ed25519(b"").unwrap()),
             "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+        );
+    }
+
+    #[test]
+    fn secp256k1_preserves_gem_left_padded_key_compatibility() {
+        let short = vec![1u8; 24];
+        let mut full = vec![0u8; 8];
+        full.extend_from_slice(&short);
+        let short_key = TrustCorePrivateKey::from_zeroizing_secret(
+            Zeroizing::new(short),
+            KeyCurve::Secp256k1,
+        )
+        .unwrap();
+        let full_key = TrustCorePrivateKey::from_zeroizing_secret(
+            Zeroizing::new(full),
+            KeyCurve::Secp256k1,
+        )
+        .unwrap();
+        let digest = [7u8; 32];
+        assert_eq!(
+            short_key.sign_secp256k1_recoverable(&digest).unwrap(),
+            full_key.sign_secp256k1_recoverable(&digest).unwrap()
         );
     }
 
