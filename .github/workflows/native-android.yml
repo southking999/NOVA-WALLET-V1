@@ -37,7 +37,7 @@ jobs:
 
       - name: Verify pinned Android source revision
         working-directory: apps/android-native/upstream
-        run: test "$(git rev-parse HEAD)" = "7427c0698059bab3ce67f62b36dc79dab9f544e5"
+        run: test "$(git rev-parse HEAD)" = "12f51833051b9616f5788dd1c0fad83faec2ad76"
 
       - name: Set up Python
         uses: actions/setup-python@v5
