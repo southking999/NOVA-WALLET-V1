@@ -69,23 +69,23 @@ jobs:
       - name: Generate the Expo Android native project
         run: pnpm --filter @nova/mobile exec expo prebuild --platform android --no-install --clean
 
-      - name: Build Android debug APK
+      - name: Build standalone Android preview APK with embedded JS bundle
         working-directory: apps/mobile/android
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon :app:assembleDebug
+          ./gradlew --no-daemon :app:assembleRelease
 
       - name: Verify APK output
         run: |
-          APK="apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk"
+          APK="apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           sha256sum "$APK"
-          echo "This is an unsigned/debug development preview, not a Play Store release."
+          echo "This is a locally debug-key-signed standalone preview APK with its JavaScript bundle embedded; it is not a Play Store production release."
 
       - name: Upload Android preview APK
         uses: actions/upload-artifact@v4
         with:
-          name: nova-wallet-v1-android-debug-preview
-          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          name: nova-wallet-v1-android-standalone-preview
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
