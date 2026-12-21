@@ -158,6 +158,12 @@ Any upstream risk, phishing or contract metadata module is optional input to NOV
 A feature is accepted only when its code is integrated, its tests pass, the relevant Android and iOS builds pass, the physical-device flow is verified, the source/provider/secret handling is audited, and the UI does not misrepresent the result. No chain or feature is `100%` merely because its upstream source is present.
 
 ## 9. Current status (honest baseline)
+### Upstream CI evidence at the pinned commits (checked 2026-12-21)
+
+- Gem Wallet commit `49603a31d38a5139ff5a8937c464f7bfb4a7d6f9`: upstream GitHub Actions reported Android CI, iOS CI, Core CI and Repo Checks all completed with `success` (run numbers 8644, 8320, 5890 and 4315 respectively).
+- Trust Wallet Core commit `71059267f03eaf5f4024da36aa9717857ebdadc7`: upstream GitHub Actions reported Android CI, iOS CI, Kotlin CI, Rust CI, Kotlin Multiplatform CI, Codegen-v2 Tests, Linux CI, Linux CI SonarCloud, Linux SampleApps CI, Wasm CI and Docker CI completed with `success` at the inspected runs.
+- Unstoppable Android source moved from `7427c069...` to `12f51833051b9616f5788dd1c0fad83faec2ad76`; GitHub compare showed only two commits ahead, changing unused UI components, screenshots/metadata, Detekt baseline and a documentation line. None of the files touched by NOVA's seven-chain overlay changed. The overlay revision guard and Android workflow pin have been updated to the new SHA.
+- This evidence is upstream-only. NOVA has not yet run the combined submodule build on its own PR, and no cross-project ABI/derivation parity or physical-device validation has been completed.
 
 - NOVA's existing main branch already has substantive local EVM (ETH/BNB) and TRON implementation work, including local signing/send lifecycle components; those are retained until equivalent integrated paths are verified.
 - The current main branch already records Unstoppable Android and iOS as git submodules, but the Android pointer is behind the inspected upstream head. This integration branch adds Gem and Trust Wallet Core source references and advances the Android source pin.
