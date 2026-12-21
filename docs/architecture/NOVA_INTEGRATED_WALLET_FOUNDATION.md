@@ -25,7 +25,7 @@ The resulting product is one NOVA Wallet experience with a single account model,
 These SHAs are reproducible source pins, not evidence that the apps build, run or pass NOVA acceptance tests. Upstream updates must be reviewed, pinned intentionally and revalidated before use. Existing Unstoppable Android submodule pointer on `main` was older (`7427c069...`) and is to be advanced to the current inspected source revision in this integration branch.
 
 ## 3. Unified architecture and ownership
-API-level signing implementation details are maintained separately in [TRUST_WALLET_CORE_SEVEN_CHAIN_SIGNING.md](TRUST_WALLET_CORE_SEVEN_CHAIN_SIGNING.md). That specification maps the private-key-handle signer and external-signature compiler route for each of the seven chains; it explicitly avoids passing XRP/Stellar private keys inside protobuf SigningInput fields.
+API-level signing implementation details are maintained separately in [TRUST_WALLET_CORE_SEVEN_CHAIN_SIGNING.md](TRUST_WALLET_CORE_SEVEN_CHAIN_SIGNING.md). That specification maps the private-key-handle signer and external-signature compiler route for each of the seven chains; it explicitly avoids passing XRP/Stellar private keys inside protobuf SigningInput fields. The detailed Gem/Unstoppable source mapping, NOVA state and per-platform acceptance matrix is in [NOVA_SEVEN_CHAIN_FEATURE_PORT_MATRIX.md](NOVA_SEVEN_CHAIN_FEATURE_PORT_MATRIX.md).
 
 ### 3.1 Native clients and product shell
 
