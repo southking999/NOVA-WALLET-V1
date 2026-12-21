@@ -207,3 +207,51 @@ C. Implement NOVA-owned swap orchestration/fee architecture as an isolated optio
 D. Add compatibility tests before touching key storage, signing or chain adapters.
 E. Build Android and iOS release candidates; run chain-by-chain regression and verify old-wallet recovery, DApp review, RPC failover and swap fee disclosure.
 F. Keep production release blocked until security, license/SBOM, signing-key custody, mainnet transaction and privacy acceptance gates pass.
+
+
+## 8. NOVA third-party retention and revenue ownership policy (user-approved)
+
+**Commercial rule: a third-party integration may be retained only when it does not divert or compromise NOVA's legitimate revenue, customer relationship, data control or product independence.** Technical convenience alone is not sufficient.
+
+### 8.1 Mandatory commercial ownership checks
+
+For every inherited provider, quote source, swap route, aggregator, affiliate integration or referral channel, record:
+- Contracting party and account owner (NOVA must use a NOVA-controlled account or a formally transferred/novated agreement).
+- Referral / affiliate / integrator identifiers and the beneficiary of every rebate, commission, spread, fee share or incentive.
+- Fee recipient address or settlement account, settlement currency, payment schedule, thresholds, deductions and chargebacks.
+- Whether the provider can route NOVA users through an upstream Unstoppable account, tag, domain, API key or referral identifier.
+- Whether the provider's terms permit NOVA branding, commercial redistribution, fee collection and the intended territories/customer types.
+- Whether quote ranking, execution price, spread, routing priority or user data is affected by the commercial arrangement.
+- Whether NOVA can independently audit completed orders and reconcile expected revenue against on-chain receipts/provider statements.
+
+No provider is approved for commercial launch until its beneficiary and economics are documented and testable. A UI label or configuration rename is not proof that the revenue beneficiary has changed.
+
+### 8.2 Swap and quote-channel decision rules
+
+1. **Keep and re-contract/reconfigure:** A useful route can remain if NOVA obtains its own provider account and the provider supports a NOVA-owned affiliate/integrator identity, fee recipient or other permitted revenue arrangement. All revenue due from NOVA-originated traffic must accrue to NOVA, not the upstream Unstoppable account.
+2. **Replace the commercial identity:** If the route is technically valuable but currently attributes rebates, commissions or integrator fees to Unstoppable, replace the upstream account/identifier/recipient with NOVA's own approved identity before enabling it in a NOVA release. Verify with a provider-side account record and a controlled fee-receipt/reconciliation test.
+3. **Remove:** If the provider prohibits NOVA from becoming the beneficiary, insists that revenue from NOVA users is paid to Unstoppable or another unrelated party, or cannot disclose/verify the economics, do not ship that route. Select an alternative provider/DEX route.
+4. **No revenue feature available:** A quote source that provides only price discovery and has no rebate, referral, integrator-fee or other commercial benefit may be retained only if it is free or economically justified, does not redirect an existing NOVA revenue opportunity, meets privacy/reliability requirements, and does not impose undisclosed user costs. It must not be represented as a revenue-generating integration.
+5. **No hidden monetization:** Never worsen a quote, conceal a spread, silently change a recipient, or add an undisclosed fee to manufacture margin. Any NOVA fee must be explicit before signing, included in the transaction preview, supported by provider terms/protocol mechanics, and sent to a NOVA-controlled recipient.
+6. **Keep ordinary wallet functions independent:** Removing or disabling a swap provider must not break balances, receive, send, signing, history or DApp connectivity. Swap remains optional and provider adapters remain replaceable.
+
+### 8.3 Apply the same review beyond swaps
+
+- **RPC/node and explorer APIs:** Usually infrastructure rather than revenue channels. Retain when cost, privacy, reliability and terms are acceptable; use NOVA-owned accounts/quotas and avoid upstream credentials. If a provider charges fees or earns from referrals/data, document that separately. Do not remove essential network access solely because it has no affiliate commission.
+- **WalletConnect and DApp connectivity:** Use NOVA's own project identity and credentials. Do not inherit upstream attribution or credentials. Retain only under terms that permit NOVA's independent app identity.
+- **Market prices/token metadata:** Retain useful sources if they do not capture NOVA's monetization, impose hidden spreads, or require excessive data sharing. Keep them non-critical to signing and transaction execution.
+- **Threat intelligence / Shield feeds:** Retain only with clear data provenance, permitted use, privacy minimization and NOVA control over the account. Remote feeds are supplementary; local Shield warnings must remain transparent and must not upload wallet secrets.
+- **Affiliate/partner links and third-party quote widgets:** Treat every click-out and quote as a commercial attribution path. Remove upstream referral IDs and replace them with NOVA-owned identifiers where allowed; otherwise remove the integration.
+
+### 8.4 Required provider register and release gate
+
+Maintain a provider register with these fields: provider/service, platform, chain(s), technical purpose, required/optional, account owner, credential owner, referral/integrator ID owner, revenue beneficiary, fee/commission formula, user-visible costs, privacy/data sent, terms status, fallback, verification evidence, and decision (KEEP / NOVA-RECONTRACT / REPLACE / REMOVE).
+
+A route is not commercially accepted until NOVA can demonstrate:
+- a quote from the NOVA-configured route;
+- the exact fee/commission terms and beneficiary in the provider account or contract;
+- the user-visible quote and transaction preview disclose all costs;
+- a controlled execution or provider-confirmed test demonstrates that the NOVA beneficiary receives the agreed revenue;
+- settlement/reconciliation evidence matches the expected amount.
+
+**Default decision:** preserve technically valuable third-party infrastructure where it is safe and economically sensible; transfer all eligible commercial attribution and fee rights to NOVA; remove any monetized channel that cannot be made NOVA-beneficial. This policy does not require replacing every underlying DEX or RPC provider with a NOVA-built service.
