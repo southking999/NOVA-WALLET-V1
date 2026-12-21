@@ -426,7 +426,15 @@ export default function Home() {
           <div className="shield-emblem large">⬡</div>
           <div className="section-kicker">NOVA SHIELD / INDEPENDENT SECURITY LAYER</div>
           <h1>安全防护中心</h1>
-          <p>独立于钱包密钥与签名核心的安全检查层。只检查 NOVA 实际能够观察的请求与交易边界。</p>
+          <p>去中心化的本地钱包安全辅助与风险拦截系统。Shield 在用户设备侧协助识别风险，不托管资产、不接管钱包，也不把用户的密钥交给中心化平台。</p>
+          <div className="shield-decentralized-note">
+            <div className="shield-local-badge"><span>⌂</span><strong>LOCAL-FIRST · USER-CONTROLLED</strong></div>
+            <div className="shield-trust-points">
+              <div><strong>本地优先</strong><small>检查与事件记录优先在本设备处理；联网风险情报仅使用必要的公开信息。</small></div>
+              <div><strong>密钥不上传</strong><small>助记词、私钥与钱包解密密码不发送给 NOVA 安全服务。</small></div>
+              <div><strong>决定权在你</strong><small>Shield 提供风险说明与辅助拦截；资产和交易的最终控制权属于用户。</small></div>
+            </div>
+          </div>
           <span className="advisory-state">LIMITED · 实时监测尚未接通</span>
         </section>
 
