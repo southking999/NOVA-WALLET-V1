@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""Apply the NOVA Trust Wallet Core signer overlay to the exact pinned Gem source.
+
+The overlay is intentionally narrow: it replaces Gem's common secp256k1 and
+Ed25519 private-key/signature implementation with the NOVA adapter backed by
+the pinned Trust Wallet Core tw_keypair Rust crate. Transaction serialization,
+chain metadata, fee models and public-key recovery remain in Gem.
+"""
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+GEM = ROOT / "third_party" / "gem-wallet"
+EXPECTED_GEM_COMMIT = "49603a31d38a5139ff5a8937c464f7bfb4a7d6f9"
+
+EXPECTED_BLOBS = {
+    "core/crates/signer/Cargo.toml": "9770a9ade59aaf5c065b56c5ab0f1bee736e808c",
+    "core/crates/signer/src/secp256k1.rs": "6dfe22406c1888f05ddc0f26e7ef940901be4277",
+    "core/crates/signer/src/ed25519.rs": "f46904a505b80b3b50f28fa442919cedb177cf97",
+}
+
+
+def fail(message: str) -> None:
+    print(f"FAIL: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def git(*args: str, cwd: Path = ROOT) -> str:
+    try:
+        return subprocess.check_output(
+            ["git", *args], cwd=cwd, text=True, stderr=subprocess.STDOUT
+        ).strip()
+    except subprocess.CalledProcessError as exc:
+        fail(f"Git command failed: {' '.join(args)}\n{exc.output}")
+        raise AssertionError("unreachable")
+
+
+def replace_once(source: str, old: str, new: str, label: str) -> str:
+    count = source.count(old)
+    if count != 1:
+        fail(f"Expected one exact source anchor for {label}, found {count}")
+    return source.replace(old, new, 1)
+
+
+def write_text(path: Path, source: str) -> None:
+    path.write_text(source, encoding="utf-8", newline="\n")
+
+
+def verify_pins() -> None:
+    if not GEM.is_dir():
+        fail("Gem Wallet submodule is missing; initialize recursive submodules first")
+    actual_commit = git("-C", str(GEM), "rev-parse", "HEAD")
+    if actual_commit != EXPECTED_GEM_COMMIT:
+        fail(
+            "Gem Wallet source revision changed. Review the upstream diff and "
+            f"refresh this overlay deliberately. Expected {EXPECTED_GEM_COMMIT}, got {actual_commit}"
+        )
+
+    for relative, expected_blob in EXPECTED_BLOBS.items():
+        path = GEM / relative
+        if not path.is_file():
+            fail(f"Expected Gem signer source is missing: {relative}")
+        actual_blob = git("hash-object", str(path))
+        if actual_blob != expected_blob:
+            text = path.read_text(encoding="utf-8")
+            if relative.endswith("Cargo.toml") and "nova-trust-core" in text:
+                continue
+            if "TrustCorePrivateKey" in text:
+                continue
+            fail(
+                f"Gem signer source changed at {relative}. "
+                f"Expected blob {expected_blob}, got {actual_blob}; do not patch blindly."
+            )
+
+
+def apply_cargo_overlay() -> None:
+    path = GEM / "core/crates/signer/Cargo.toml"
+    source = path.read_text(encoding="utf-8")
+    if "nova-trust-core" in source:
+        return
+    source = replace_once(
+        source,
+        'ed25519-dalek = { workspace = true, default-features = false, features = ["zeroize"] }\n',
+        "",
+        "remove direct ed25519-dalek signer dependency",
+    )
+    source = replace_once(
+        source,
+        'primitives = { path = "../primitives" }\n',
+        'primitives = { path = "../primitives" }\n'
+        'nova-trust-core = { path = "../../../../../packages/nova-trust-core" }\n',
+        "add NOVA Trust Core signer adapter dependency",
+    )
+    write_text(path, source)
+
+
+def apply_secp256k1_overlay() -> None:
+    path = GEM / "core/crates/signer/src/secp256k1.rs"
+    source = path.read_text(encoding="utf-8")
+
+    source = replace_once(
+        source,
+        "use gem_crypto::random;\n",
+        "use gem_crypto::random;\n"
+        "use nova_trust_core::{KeyCurve, PublicKeyEncoding, TrustCorePrivateKey};\n",
+        "import NOVA Trust Core key object",
+    )
+    source = replace_once(
+        source,
+        "use secp256k1::{Message, PublicKey, SECP256K1, SecretKey};\n",
+        "use secp256k1::{Message, PublicKey, SECP256K1};\n",
+        "remove independent production SecretKey signer",
+    )
+    source = replace_once(
+        source,
+        "const MIN_SECRET_KEY_LENGTH: usize = 24;\n",
+        "",
+        "remove duplicate short-key policy constant",
+    )
+
+    old_sign = '''pub(crate) fn sign_digest(digest: &[u8], private_key: &[u8]) -> Result<(Vec<u8>, u8), SignerError> {
+    let message = Message::from_digest_slice(digest).map_err(|_| SignerError::signing_error("Secp256k1 digest must be 32 bytes"))?;
+    with_secret_key(
+        private_key,
+        || SignerError::signing_error("Invalid Secp256k1 private key"),
+        |secret_key| {
+            let (recovery_id, signature) = SECP256K1.sign_ecdsa_recoverable(&message, secret_key).serialize_compact();
+            (signature.to_vec(), recovery_id.to_i32() as u8)
+        },
+    )
+}'''
+    new_sign = '''pub(crate) fn sign_digest(digest: &[u8], private_key: &[u8]) -> Result<(Vec<u8>, u8), SignerError> {
+    if digest.len() != 32 {
+        return Err(SignerError::signing_error("Secp256k1 digest must be 32 bytes"));
+    }
+    let key = trust_core_key(private_key, || {
+        SignerError::signing_error("Invalid Secp256k1 private key")
+    })?;
+    let signature = key
+        .sign_secp256k1_recoverable(digest)
+        .map_err(|_| SignerError::signing_error("Secp256k1 signing failed"))?;
+    Ok((signature[..64].to_vec(), signature[64]))
+}'''
+    source = replace_once(source, old_sign, new_sign, "route secp256k1 signing through Trust Core")
+
+    source = replace_once(
+        source,
+        '''pub fn public_key_from_private(private_key: &[u8]) -> Result<Vec<u8>, SignerError> {
+    with_secret_key(private_key, invalid_private_key, |secret_key| PublicKey::from_secret_key(SECP256K1, secret_key).serialize().to_vec())
+}''',
+        '''pub fn public_key_from_private(private_key: &[u8]) -> Result<Vec<u8>, SignerError> {
+    trust_core_key(private_key, invalid_private_key)?
+        .public_key(PublicKeyEncoding::Secp256k1Compressed)
+        .map_err(|_| invalid_private_key())
+}''',
+        "route compressed secp256k1 public-key derivation through Trust Core",
+    )
+    source = replace_once(
+        source,
+        '''pub fn uncompressed_public_key_from_private(private_key: &[u8]) -> Result<Vec<u8>, SignerError> {
+    with_secret_key(private_key, invalid_private_key, |secret_key| PublicKey::from_secret_key(SECP256K1, secret_key).serialize_uncompressed().to_vec())
+}''',
+        '''pub fn uncompressed_public_key_from_private(private_key: &[u8]) -> Result<Vec<u8>, SignerError> {
+    trust_core_key(private_key, invalid_private_key)?
+        .public_key(PublicKeyEncoding::Secp256k1Uncompressed)
+        .map_err(|_| invalid_private_key())
+}''',
+        "route uncompressed secp256k1 public-key derivation through Trust Core",
+    )
+    source = replace_once(
+        source,
+        '''pub(crate) fn validate_private_key(private_key: &[u8]) -> Result<(), SignerError> {
+    with_secret_key(private_key, || SignerError::invalid_input("Invalid secp256k1 private key"), |_| ())
+}''',
+        '''pub(crate) fn validate_private_key(private_key: &[u8]) -> Result<(), SignerError> {
+    trust_core_key(private_key, || SignerError::invalid_input("Invalid secp256k1 private key"))
+        .map(|_| ())
+}''',
+        "route secp256k1 private-key validation through Trust Core",
+    )
+
+    old_helpers = '''fn with_secret_key<T>(private_key: &[u8], error: impl FnOnce() -> SignerError, run: impl FnOnce(&SecretKey) -> T) -> Result<T, SignerError> {
+    let mut secret_key = parse_secret_key(private_key).ok_or_else(error)?;
+    let result = run(&secret_key);
+    secret_key.non_secure_erase();
+    Ok(result)
+}
+
+fn parse_secret_key(private_key: &[u8]) -> Option<SecretKey> {
+    if !(MIN_SECRET_KEY_LENGTH..=SECRET_KEY_LENGTH).contains(&private_key.len()) {
+        return None;
+    }
+    let mut padded = Zeroizing::new([0u8; SECRET_KEY_LENGTH]);
+    padded[SECRET_KEY_LENGTH - private_key.len()..].copy_from_slice(private_key);
+    SecretKey::from_slice(padded.as_slice()).ok()
+}
+
+'''
+    new_helper = '''fn trust_core_key(
+    private_key: &[u8],
+    error: impl FnOnce() -> SignerError,
+) -> Result<TrustCorePrivateKey, SignerError> {
+    TrustCorePrivateKey::from_zeroizing_secret(
+        Zeroizing::new(private_key.to_vec()),
+        KeyCurve::Secp256k1,
+    )
+    .map_err(|_| error())
+}
+
+'''
+    source = replace_once(source, old_helpers, new_helper, "remove duplicate secp256k1 private-key implementation")
+    write_text(path, source)
+
+
+def apply_ed25519_overlay() -> None:
+    path = GEM / "core/crates/signer/src/ed25519.rs"
+    source = path.read_text(encoding="utf-8")
+    if "TrustCorePrivateKey" in source:
+        return
+    replacement = '''use nova_trust_core::{KeyCurve, PublicKeyEncoding, TrustCorePrivateKey};
+use zeroize::Zeroizing;
+
+use primitives::SignerError;
+
+/// Byte value representing the Ed25519 scheme in on-chain serialization formats.
+pub const ED25519_KEY_TYPE: u8 = 0;
+pub const ED25519_PUBLIC_KEY_LENGTH: usize = 32;
+pub const ED25519_SIGNATURE_LENGTH: usize = 64;
+
+/// A Trust Core key object with public-only Debug output.
+pub struct Ed25519KeyPair {
+    signing_key: TrustCorePrivateKey,
+    pub public_key_bytes: [u8; ED25519_PUBLIC_KEY_LENGTH],
+}
+
+impl std::fmt::Debug for Ed25519KeyPair {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Ed25519KeyPair")
+            .field("public_key_bytes", &self.public_key_bytes)
+            .finish()
+    }
+}
+
+impl Ed25519KeyPair {
+    pub fn from_private_key(private_key: &[u8]) -> Result<Self, SignerError> {
+        if private_key.len() != 32 {
+            return Err(SignerError::invalid_input("Invalid Ed25519 private key length"));
+        }
+        let signing_key = TrustCorePrivateKey::from_zeroizing_secret(
+            Zeroizing::new(private_key.to_vec()),
+            KeyCurve::Ed25519,
+        )
+        .map_err(|_| SignerError::invalid_input("Invalid Ed25519 private key"))?;
+        let public_key = signing_key
+            .public_key(PublicKeyEncoding::Ed25519)
+            .map_err(|_| SignerError::invalid_input("Invalid Ed25519 public key"))?;
+        let public_key_bytes = public_key
+            .try_into()
+            .map_err(|_| SignerError::invalid_input("Invalid Ed25519 public key length"))?;
+        Ok(Self {
+            public_key_bytes,
+            signing_key,
+        })
+    }
+
+    /// A successfully constructed Ed25519 key object always has the matching
+    /// curve and a validated 32-byte seed; Trust Core signing is infallible for
+    /// an arbitrary message under those preconditions.
+    pub fn sign(&self, digest: &[u8]) -> [u8; ED25519_SIGNATURE_LENGTH] {
+        self.signing_key
+            .sign_ed25519(digest)
+            .expect("validated Trust Core Ed25519 key must sign arbitrary messages")
+            .try_into()
+            .expect("Trust Core Ed25519 signatures are exactly 64 bytes")
+    }
+}
+'''
+    write_text(path, replacement)
+
+
+def main() -> None:
+    verify_pins()
+    cargo_path = GEM / "core/crates/signer/Cargo.toml"
+    secp_path = GEM / "core/crates/signer/src/secp256k1.rs"
+    ed_path = GEM / "core/crates/signer/src/ed25519.rs"
+    targets = [cargo_path, secp_path, ed_path]
+
+    markers = [
+        "nova-trust-core" in cargo_path.read_text(encoding="utf-8"),
+        "TrustCorePrivateKey" in secp_path.read_text(encoding="utf-8"),
+        "TrustCorePrivateKey" in ed_path.read_text(encoding="utf-8"),
+    ]
+    if all(markers):
+        print("OK: Gem Trust Core signer overlay is already applied.")
+        return
+    if any(markers):
+        fail("Gem Trust Core overlay is partially applied; inspect the worktree before continuing.")
+
+    for path in targets:
+        status = git("-C", str(GEM), "status", "--short", "--", str(path.relative_to(GEM)))
+        if status:
+            fail(f"Gem signer file already has local changes: {path.relative_to(GEM)}")
+
+    apply_cargo_overlay()
+    apply_secp256k1_overlay()
+    apply_ed25519_overlay()
+    print("PASS: Gem secp256k1 and Ed25519 signer helpers now use the NOVA Trust Core adapter.")
+    print("NOTE: chain transaction serialization and Bitcoin-specific script/SIGHASH handling remain in Gem and require separate tests.")
+
+
+if __name__ == "__main__":
+    main()
