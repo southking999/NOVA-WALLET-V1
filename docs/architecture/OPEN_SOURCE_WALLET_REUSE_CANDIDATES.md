@@ -67,7 +67,7 @@ However, it is not an all-platform NOVA foundation: the reviewed repositories ar
 
 **Recommendation:** elevate Edge to the first full-mobile source-code candidate for an isolated proof-of-build and security/configuration review. Do not adopt it yet; isolate its key vault and transaction signers, remove any cloud key-backup path, verify API ownership and all seven chain paths, and keep NOVA's own extension/Shield architecture.
 
-### 4. OneKey — strongest architecture, not legally reusable under current terms
+### 5. OneKey — strongest architecture, not legally reusable under current terms
 
 The repository is a large multi-platform monorepo with mobile, extension, desktop and web apps. The README documents support for Bitcoin, Ethereum, Solana, TRON, BNB Smart Chain and additional networks.
 
@@ -83,7 +83,7 @@ It also conflicts with NOVA's key-custody boundary. The current README describes
 
 **Recommendation:** architecture study only. Do not fork, import code, connect real wallet keys, or treat it as production-ready. The UI/extension separation and signer-review concepts may inspire NOVA-owned clean-room implementations.
 
-### 5. Unstoppable — useful native reference, not approved as a production base
+### 7. Unstoppable — useful native reference, not approved as a production base
 
 The Android project is MIT-licensed and substantial. Its code has chain-specific native modules and a TRON RPC Auto-Select design. However, its current pinned TRON SDK has the unguarded TRC20 ABI parser described in the separate reuse audit. TRON RPC reachability is probed separately from the TronGrid transaction-history source; the former does not prove the latter works. Its Ethereum defaults also rely on external RPC endpoints.
 
