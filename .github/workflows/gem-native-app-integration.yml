@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nova-gem-native-\${{ github.ref }}
+  group: nova-gem-native-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -85,7 +85,7 @@ jobs:
       - name: Verify Android SDK availability
         shell: bash
         run: |
-          test -n "\${ANDROID_HOME:-}"
+          test -n "${ANDROID_HOME:-}"
           sdkmanager --list_installed | head -n 80
 
       - name: Apply Trust Wallet Core as Gem's canonical signer
