@@ -45,7 +45,7 @@ jobs:
         run: cargo fmt --manifest-path packages/nova-trust-core/Cargo.toml -- --check
 
       - name: Run unit and reference-vector tests
-        run: cargo test --manifest-path packages/nova-trust-core/Cargo.toml --locked=false
+        run: cargo test --manifest-path packages/nova-trust-core/Cargo.toml
 
       - name: Run Clippy
         run: cargo clippy --manifest-path packages/nova-trust-core/Cargo.toml --all-targets -- -D warnings
