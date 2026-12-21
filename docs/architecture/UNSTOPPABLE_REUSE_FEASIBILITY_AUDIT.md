@@ -2,13 +2,15 @@
 
 Date: 2026-12-21
 
-## Executive decision
+## Executive decision — revised after runtime/reuse review (2026-12-21)
 
-**LEGAL REUSE: GO, subject to preserving notices and completing dependency/license review.** Both official upstream repositories publish MIT licenses. This permits commercial use, modification, redistribution and rebranding under the MIT conditions. It is not a warranty of merchantability, security certification, chain completeness, or freedom from third-party obligations.
+**LICENSE: CONDITIONAL GO.** The Unstoppable Android/iOS repositories declare MIT, which allows commercial reuse and modification subject to preserving notices and separately reviewing every dependency, asset, API service and credential. This is a copyright permission assessment, not an engineering acceptance.
 
-**NATIVE FOUNDATION: GO.** The source is substantial enough to justify using the official Android Kotlin and iOS Swift apps as NOVA's native starting points rather than rebuilding wallet fundamentals from scratch.
+**PRIMARY NATIVE FOUNDATION: HOLD / NOT APPROVED.** Do not merge this branch as the approved NOVA production-native foundation yet. The Android project is substantial and actively maintained, but a concrete TRON transaction-history parser defect is still present in the exact TRON SDK commit pinned by the inspected upstream branch. The user has also reproduced persistent TRON and Ethereum updating states in an installed Unstoppable APK. We have not obtained that APK's version/build fingerprint, so we cannot honestly claim to have reproduced the same binary; nevertheless, the pinned-source defect and repeated upstream sync reports are sufficient to block production adoption pending repair and device validation.
 
-**DIRECT COMMERCIAL RELEASE: NOT YET APPROVED.** The current source review identified concrete configuration/security items to fix and verify before a public NOVA release. The project can proceed immediately with the white-label engineering plan in an isolated NOVA branch; it must not be described as ready to custody real user funds until acceptance gates pass.
+**ENGINEERING USE: RESEARCH / ISOLATED PATCHING ONLY.** Keep the upstream native repositories as a reference and optional candidate. Continue NOVA's independently implemented wallet core and signing flows. Do not let the Unstoppable base replace the current NOVA transaction pipeline until its provider reliability, malformed-history resilience, exact seven-chain capability matrix, Android/iOS clean builds and physical-device sync tests pass.
+
+**DIRECT COMMERCIAL RELEASE: NOT APPROVED.** No native Unstoppable-derived build from this PR is approved for real-money use. Previous baseline workflow failures are not proof that upstream app code itself is broken; they are unresolved build/toolchain validation failures.
 
 ## Upstream revisions inspected
 
@@ -107,9 +109,9 @@ Shield is a NOVA-owned independent layer, not a rewrite of the upstream cryptogr
 
 Shield cannot be represented as system-wide mobile antivirus or as monitoring all unrelated apps/network traffic. It can monitor NOVA's own provider, DApp, WalletConnect, signing, link and transaction boundaries.
 
-## 6. White-label decision and execution
+## 6. White-label decision and execution — superseded pending reliability gates
 
-**Proceed with the NOVA white-label plan now.** Legal reuse is sufficiently supported by the upstream MIT declarations to begin engineering, subject to the licensing actions above. This is not authorization to publish an unreviewed build or claim commercial security readiness.
+**Do not proceed with production adoption or merge this PR as an accepted native foundation yet.** MIT gives permission to evaluate and modify the upstream source, but the engineering acceptance gates below are not met. Continue isolated research/patching only; keep NOVA's existing wallet-core and transaction flows intact.
 
 Implementation sequence:
 1. Preserve and pin upstream source revisions; compare NOVA gitlinks against inspected upstream revisions.
@@ -255,3 +257,62 @@ A route is not commercially accepted until NOVA can demonstrate:
 - settlement/reconciliation evidence matches the expected amount.
 
 **Default decision:** preserve technically valuable third-party infrastructure where it is safe and economically sensible; transfer all eligible commercial attribution and fee rights to NOVA; remove any monetized channel that cannot be made NOVA-beneficial. This policy does not require replacing every underlying DEX or RPC provider with a NOVA-built service.
+
+## 9. Runtime reliability findings added 2026-12-21
+
+### 9.1 User field report and attribution boundary
+
+The user reports that a personally installed Unstoppable Android APK frequently leaves TRON, Ethereum and other assets in an updating state and the wallet becomes unusable. The exact installed version, release channel, build SHA, device/OS, network and displayed sync/error details have not been captured. Therefore this report is a valid product-level failure signal, but it is not yet a binary-level reproduction tied to a particular release.
+
+Unstoppable's own FAQ says a coin's syncing indicator means the app is still trying to synchronize with that blockchain; for Ethereum and BNB Smart Chain it explicitly identifies slow/delayed RPC-provider responses as a reason the state can persist. It also documents that the send button may be disabled while syncing and that synchronization runs only while the app remains open. This confirms that a persistent sync state is not merely a cosmetic loading animation: it can make the mainnet asset unusable in the UI. See https://unstoppable.money/faq.
+
+### 9.2 Confirmed defect in the exact Android TRON SDK pin
+
+The inspected Unstoppable Android branch develop at app tree SHA 7427c0698059bab3ce67f62b36dc79dab9f544e5 pins tronKit = 2118b16 in gradle/libs.versions.toml.
+
+At exact TronKit commit 2118b166ef85a8fd58ea1f45b17ba209f5300568:
+
+- ContractMethodFactories.createMethodFromInput() checks only that the complete input is at least 4 bytes (the selector), strips those four bytes and passes the remaining payload to the selected method factory.
+- ApproveMethodFactory.createMethod() unconditionally calls copyOfRange(12, 32) and copyOfRange(32, 64). It does not first verify that the payload contains the complete 64-byte ABI argument block.
+- TransferMethodFactory.createMethod() contains the same unguarded 12..32 and 32..64 slicing pattern.
+- Trc20TransactionDecorator.decoration() invokes this parser while transaction records are decorated during synchronization.
+
+Consequently, a malformed or short transaction input with a recognized TRC20 method selector can throw IndexOutOfBoundsException during history processing. This matches the failure mechanism documented in upstream issue #8541 (created 2025-10-21): an exception in ApproveMethodFactory propagates through Trc20TransactionDecorator, DecorationManager, TransactionManager.process and Syncer.syncLastBlockHeight. The current pinned SDK source still contains the unsafe slicing; the issue being closed is not proof this exact parser defect was fixed.
+
+Primary source references:
+- Pinned TronKit parser: https://github.com/horizontalsystems/tron-kit-android/blob/2118b166ef85a8fd58ea1f45b17ba209f5300568/tronkit/src/main/java/io/horizontalsystems/tronkit/contracts/trc20/ApproveMethodFactory.kt
+- Pinned generic parser: https://github.com/horizontalsystems/tron-kit-android/blob/2118b166ef85a8fd58ea1f45b17ba209f5300568/tronkit/src/main/java/io/horizontalsystems/tronkit/contracts/ContractMethodFactories.kt
+- Pinned TRC20 decorator: https://github.com/horizontalsystems/tron-kit-android/blob/2118b166ef85a8fd58ea1f45b17ba209f5300568/tronkit/src/main/java/io/horizontalsystems/tronkit/decoration/trc20/Trc20TransactionDecorator.kt
+- Upstream issue #8541: https://github.com/horizontalsystems/unstoppable-wallet-android/issues/8541
+
+**Required fix before adoption:** validate ABI argument length before slicing; malformed inputs must produce an undecorated/unknown transaction record rather than crashing the sync loop. Add unit tests for empty, short, exactly-64-byte and oversized payloads, and add a transaction-history regression test proving one malformed transaction does not prevent later records from synchronizing. Keep the unknown transaction visible as unknown; do not fabricate a transfer or approval.
+
+### 9.3 TRON and EVM provider-path findings
+
+- TRON kit creation in the inspected Android source gets its RPC endpoints from the selected source plus the Auto-Select failover list. TRON transaction history is separately configured through TronGrid. Thus a healthy RPC endpoint does not by itself prove the history endpoint is healthy, and an RPC failover does not remove every history-provider dependency.
+- The current TronSourcePinger probes wallet/getnowblock with a 5-second connect/read/call timeout and compares reported heights. This is useful reachability/lag checking, but it is not an end-to-end check of account history, TRC20 events, transaction decoration, or long-running synchronization.
+- Ethereum defaults include an Unstoppable-configured blocksDecodedEthereumRpc endpoint and LlamaNodes as another source. This is not equivalent to a NOVA-owned, independently monitored multi-provider RPC service with proven failover.
+- Upstream issue history includes TRON sync failures (#7662, #8541), Ethereum/ERC-20 sync failures (#6838), and a case where changing Ethereum RPC left transactions in a syncing state (#6654). These reports are historical signals, not proof every current release is broken.
+- An upstream 2025 report (#8627) described one unsupported EVM blockchain configuration throwing and preventing the overall chain-settings list from loading. This illustrates insufficient isolation of per-chain configuration failures.
+
+### 9.4 Required engineering remediation
+
+1. Do not merge the current native-adoption PR as an accepted production base.
+2. Patch the pinned TRON SDK parser or maintain a narrowly scoped NOVA patch/fork, with the regression tests above; upstream contribution should be offered where possible.
+3. Make TRON history availability independently visible from RPC reachability. Use separately monitored primary/secondary history endpoints, bounded retries and a clear stale/unavailable state.
+4. For EVM, use NOVA-owned provider credentials/endpoints, independently probe chain ID and latest block, verify monotonic block progress and exercise actual balance/history calls before declaring a provider healthy.
+5. A provider failure must transition out of indefinite updating into a truthful retryable error/stale state with source diagnostics. It must not disable unrelated chains or prevent receive/address display. Do not silently report stale balances as current.
+6. Add instrumented, privacy-minimized diagnostics containing chain, provider identity, request class, response/error category, last successful block height/time and sync duration. Do not log wallet secrets, full addresses, transaction calldata or user-specific payloads.
+7. Complete repeatable device tests on physical Android and iOS devices: fresh wallet, imported wallet, long-idle resume, provider outage, provider rate limit, malformed history data, switching RPC source, switching networks and recovery. Use public addresses / watch-only accounts and controlled test fixtures; never require the user to expose a seed phrase or private key.
+
+### 9.5 Acceptance status
+
+| Area | Current evidence | Decision |
+| --- | --- | --- |
+| Android source architecture | Large Kotlin/Compose app, distinct chain modules | Promising, not accepted |
+| TRON RPC failover | Auto-Select and multiple sources present | Partial; not end-to-end proof |
+| TRON history resilience | Separate TronGrid transaction source; unsafe TRC20 parsing remains in pinned SDK | **Blocker** |
+| Ethereum RPC reliability | Default Unstoppable RPC plus LlamaNodes | Unproven under user-reported failure |
+| User-reported APK sync | Persistent TRON/ETH updating observed by user; binary version unknown | Requires exact-version device reproduction |
+| Android/iOS baseline CI | Existing PR #25 native jobs failed in SDK/SPM setup | Not passed |
+| Production adoption | No full seven-chain device matrix / no independent NOVA security audit | **Not approved** |
