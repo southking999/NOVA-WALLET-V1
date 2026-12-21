@@ -220,7 +220,9 @@ mod tests {
     #[test]
     fn ethereum_v_is_normalized_and_xrp_uses_compact_rs() {
         let secret = decode_hex("afeefca74d9a325cf1d6b6911d61a65c32afa8e02bd5e78e2e4ac2910bab45f5");
-        let key = TrustCorePrivateKey::from_zeroizing_secret(Zeroizing::new(secret), KeyCurve::Secp256k1).unwrap();
+        let key =
+            TrustCorePrivateKey::from_zeroizing_secret(Zeroizing::new(secret), KeyCurve::Secp256k1)
+                .unwrap();
         let digest = keccak256(b"hello");
         let eth = key.sign_ethereum_digest(&digest).unwrap();
         assert!(matches!(eth[64], 27 | 28));
@@ -254,7 +256,9 @@ mod tests {
             Some(CryptoError::InvalidPrivateKey)
         );
         let secret = decode_hex("afeefca74d9a325cf1d6b6911d61a65c32afa8e02bd5e78e2e4ac2910bab45f5");
-        let key = TrustCorePrivateKey::from_zeroizing_secret(Zeroizing::new(secret), KeyCurve::Secp256k1).unwrap();
+        let key =
+            TrustCorePrivateKey::from_zeroizing_secret(Zeroizing::new(secret), KeyCurve::Secp256k1)
+                .unwrap();
         assert_eq!(key.sign_ed25519(b"nope"), Err(CryptoError::CurveMismatch));
     }
 }
