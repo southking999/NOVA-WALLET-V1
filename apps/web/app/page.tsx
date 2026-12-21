@@ -414,21 +414,47 @@ export default function Home() {
   }
 
   function renderShield() {
+    const categories = [
+      { title: "网站与 DApp", detail: "URL、域名、DApp 来源与 WalletConnect 请求", state: "尚未接入实时监测" },
+      { title: "链与 RPC", detail: "链 ID、RPC 来源、响应异常与检查时间", state: "尚未接入实时监测" },
+      { title: "Token 与合约", detail: "按链 + 合约地址核验身份与证据来源", state: "规则待接入原生钱包" },
+      { title: "交易与签名", detail: "交易意图、授权范围、接收方与费用", state: "签名前检查待接入" }
+    ];
     return (
-      <section className="shield-page">
-        <section className="shield-page-hero">
-          <div className="shield-emblem large">✓</div>
-          <div className="section-kicker">NOVA SHIELD / ADVISORY SECURITY</div>
+      <section className="shield-page shield-dashboard">
+        <section className="shield-page-hero shield-hero-gold">
+          <div className="shield-emblem large">⬡</div>
+          <div className="section-kicker">NOVA SHIELD / INDEPENDENT SECURITY LAYER</div>
           <h1>安全防护中心</h1>
-          <p>多链代币身份与授权风险分析。Shield 只负责提示和呈现证据，最终操作权始终属于用户。</p>
-          <span className="advisory-state">签名边界集成待完成</span>
+          <p>独立于钱包密钥与签名核心的安全检查层。只检查 NOVA 实际能够观察的请求与交易边界。</p>
+          <span className="advisory-state">LIMITED · 实时监测尚未接通</span>
         </section>
-        <div className="shield-module-grid">
-          <article className="panel"><div className="module-icon">◇</div><h2>Token Guard</h2><p>按网络与发行方合约地址识别代币。未知合约默认 R1 普通提醒，不凭名称或 Logo 断言真假。</p><span className="module-state">本地规则已存在 · 扩展中</span></article>
-          <article className="panel"><div className="module-icon">⌑</div><h2>Approval Guardian</h2><p>检查 EVM 授权、TRC-20 Allowance 与 Solana Delegate / SetAuthority 权限变化。</p><span className="module-state">解析模块已存在 · 链上流程待接入</span></article>
-          <article className="panel"><div className="module-icon">⚡</div><h2>Transaction Firewall</h2><p>在真实签名前解析交易收款方、资产、金额、权限和费用，并提供明确风险证据。</p><span className="module-state">真实签名路径待接入</span></article>
+
+        <div className="shield-summary-grid">
+          <article className="panel shield-summary-card"><span>监测状态</span><strong className="status-limited">有限 / 尚未接入</strong><small>不代表当前设备受到实时保护</small></article>
+          <article className="panel shield-summary-card"><span>安全评估记录</span><strong>暂无已验证记录</strong><small>仅在实际执行检查后生成</small></article>
+          <article className="panel shield-summary-card"><span>风险提示记录</span><strong>暂无已验证记录</strong><small>不以模拟事件填充记录</small></article>
+          <article className="panel shield-summary-card"><span>风险拦截记录</span><strong>暂无已验证记录</strong><small>不会把用户取消误记为自动拦截</small></article>
         </div>
-        <div className="advisory-note">NOVA Shield 是建议层，不会因为风险分数阻止、取消或禁用用户授权的收款、转账、签名或广播。结构错误和错误网络仍由钱包协议校验处理。</div>
+
+        <section className="panel shield-record-panel">
+          <div className="shield-section-heading"><div><div className="section-kicker">ASSESSMENT COVERAGE</div><h2>安全检查范围</h2></div><span className="module-state">逐项接入中</span></div>
+          <div className="shield-coverage-list">
+            {categories.map((item) => <div className="shield-coverage-row" key={item.title}><div><strong>{item.title}</strong><small>{item.detail}</small></div><span>{item.state}</span></div>)}
+          </div>
+        </section>
+
+        <section className="panel shield-record-panel">
+          <div className="shield-section-heading"><div><div className="section-kicker">SECURITY HISTORY</div><h2>安全评估记录</h2></div><span className="module-state">本机记录 · 待接入</span></div>
+          <div className="shield-empty-state"><span>◇</span><strong>暂无已验证的安全评估</strong><p>当 NOVA 实际检查网址、DApp、网络、合约或交易后，这里会显示检查对象、时间、证据来源、风险等级及检查结论。</p></div>
+        </section>
+
+        <section className="panel shield-record-panel">
+          <div className="shield-section-heading"><div><div className="section-kicker">WARNINGS & INTERCEPTIONS</div><h2>风险提示与拦截记录</h2></div><span className="module-state">本机记录 · 待接入</span></div>
+          <div className="shield-event-legend"><span className="legend-warning">风险提示</span><span className="legend-denied">实际拒绝 / 拦截</span><span className="legend-user">用户主动取消</span></div>
+          <div className="shield-empty-state"><span>⌑</span><strong>暂无已验证的风险事件</strong><p>未来会分别记录提示、用户拒绝、NOVA 自动拒绝和广播前阻止。只有请求确实被 NOVA 拒绝，才会记为拦截。</p></div>
+        </section>
+        <div className="advisory-note">Shield 不读取助记词或私钥，不替代钱包协议校验，也不会因风险评分静默取消用户授权的收款、付款、签名或广播。未知合约与证据不足的来源默认显示 R1 普通提醒，而不是“安全”。</div>
       </section>
     );
   }
