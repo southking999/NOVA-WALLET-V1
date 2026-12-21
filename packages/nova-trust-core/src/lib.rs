@@ -212,6 +212,7 @@ mod tests {
     use super::*;
     use tw_hash::sha3::keccak256;
 
+    #[allow(clippy::chunks_exact_to_as_chunks)] // Keep the test helper compatible with the workspace MSRV.
     fn decode_hex(value: &str) -> Vec<u8> {
         assert_eq!(value.len() % 2, 0);
         value
