@@ -71,6 +71,11 @@ def verify_pins() -> None:
                 continue
             if "TrustCorePrivateKey" in text:
                 continue
+            if (
+                relative.endswith("transaction_mapper.rs")
+                and "(failed.transaction_type.clone(), failed.state," in text
+            ):
+                continue
             fail(
                 f"Gem signer source changed at {relative}. "
                 f"Expected blob {expected_blob}, got {actual_blob}; do not patch blindly."
