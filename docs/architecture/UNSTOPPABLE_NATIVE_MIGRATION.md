@@ -1,10 +1,10 @@
 # NOVA Native Wallet Migration Decision
 
-Status: approved direction; implementation and release validation are still pending.
+Status: HOLD — upstream native code is under further evaluation; it is not approved as NOVA's production foundation. See UNSTOPPABLE_REUSE_FEASIBILITY_AUDIT.md for confirmed TRON parser and RPC/sync blockers.
 
 ## Decision
 
-Adopt the Horizontal Systems Unstoppable Wallet Android and iOS repositories as the primary native-client and wallet-engine starting points for NOVA Wallet V1. Reuse upstream code broadly where it meets NOVA's product, security, licensing, and operational requirements. Do not continue treating the Expo prototype as the long-term Android/iOS production architecture.
+Keep the Horizontal Systems Unstoppable Android/iOS repositories as a research candidate only. Do not replace NOVA's existing wallet-core or transaction flows with this base until the TRON parser defect is fixed, RPC/history providers are independently validated, clean native builds pass, and the complete seven-chain physical-device matrix passes. The Expo prototype is not accepted as the long-term native architecture either; continue evaluating native and modular alternatives without declaring a base accepted prematurely.
 
 Upstream repositories:
 - Android: https://github.com/horizontalsystems/unstoppable-wallet-android
@@ -40,7 +40,7 @@ The upstream projects state that they are available under the MIT License. Prese
 - The existing browser extension is a separate deliverable; native source reuse does not establish extension compatibility.
 - Do not claim that a build, chain, feature, or security property is complete until verified by reproducible tests and documented evidence.
 
-## Immediate execution sequence
+## Immediate execution sequence (revised hold)
 
 1. Record upstream source pins and license notices.
 2. Build the unmodified Android and iOS upstream apps.
