@@ -1,0 +1,65 @@
+name: NOVA Gem Bitcoin Trust Core overlay
+
+on:
+  pull_request:
+    branches: [main, feature/gem-trust-core-signer-overlay]
+    paths:
+      - "scripts/apply_gem_trust_core_overlay.py"
+      - "scripts/apply_gem_bitcoin_trust_core_overlay.py"
+      - "packages/nova-trust-core/**"
+      - "third_party/gem-wallet"
+      - "third_party/trust-wallet-core"
+      - ".github/workflows/gem-bitcoin-trust-core-overlay.yml"
+  push:
+    branches: [feature/gem-bitcoin-trust-core-signer]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-gem-bitcoin-trust-core-overlay-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-bitcoin-signer-overlay:
+    name: Apply guarded overlays and test Gem Bitcoin signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout NOVA and exact upstream sources
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Verify exact upstream revisions
+        shell: bash
+        run: |
+          test "$(git -C third_party/gem-wallet rev-parse HEAD)" = "49603a31d38a5139ff5a8937c464f7bfb4a7d6f9"
+          test "$(git -C third_party/trust-wallet-core rev-parse HEAD)" = "71059267f03eaf5f4024da36aa9717857ebdadc7"
+
+      - name: Apply common Gem Trust Core signer overlay
+        run: python scripts/apply_gem_trust_core_overlay.py
+
+      - name: Apply Bitcoin / Bitcoin Cash Trust Core signer overlay
+        run: python scripts/apply_gem_bitcoin_trust_core_overlay.py
+
+      - name: Format check
+        run: cargo fmt --manifest-path third_party/gem-wallet/core/Cargo.toml -- --check
+
+      - name: Test Gem Bitcoin and Bitcoin Cash signer paths
+        run: cargo test --manifest-path third_party/gem-wallet/core/Cargo.toml -p gem_bitcoin --features signer
+
+      - name: Clippy Gem Bitcoin and Bitcoin Cash signer paths
+        run: cargo clippy --manifest-path third_party/gem-wallet/core/Cargo.toml -p gem_bitcoin --features signer --all-targets -- -D warnings
