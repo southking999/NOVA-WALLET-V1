@@ -48,7 +48,9 @@ impl fmt::Display for CryptoError {
             Self::InvalidPrivateKey => "invalid private key for requested curve",
             Self::CurveMismatch => "requested operation does not match key curve",
             Self::InvalidDigestLength => "secp256k1 and schnorr signing require a 32-byte digest",
-            Self::InvalidSignatureEncoding => "Trust Wallet Core returned an unexpected signature encoding",
+            Self::InvalidSignatureEncoding => {
+                "Trust Wallet Core returned an unexpected signature encoding"
+            }
             Self::SigningFailed => "Trust Wallet Core signing failed",
             Self::PublicKeyDerivationFailed => "Trust Wallet Core public-key derivation failed",
         })
@@ -75,7 +77,8 @@ impl TrustCorePrivateKey {
         }
 
         let owned_bytes = std::mem::take(&mut *secret);
-        let inner = TrustPrivateKey::new(owned_bytes).map_err(|_| CryptoError::InvalidPrivateKey)?;
+        let inner =
+            TrustPrivateKey::new(owned_bytes).map_err(|_| CryptoError::InvalidPrivateKey)?;
         Ok(Self { inner, curve })
     }
 
@@ -86,8 +89,12 @@ impl TrustCorePrivateKey {
     /// Derive a public key only. No private-key export method exists here.
     pub fn public_key(&self, encoding: PublicKeyEncoding) -> Result<Vec<u8>, CryptoError> {
         let key_type = match (self.curve, encoding) {
-            (KeyCurve::Secp256k1, PublicKeyEncoding::Secp256k1Compressed) => PublicKeyType::Secp256k1,
-            (KeyCurve::Secp256k1, PublicKeyEncoding::Secp256k1Uncompressed) => PublicKeyType::Secp256k1Extended,
+            (KeyCurve::Secp256k1, PublicKeyEncoding::Secp256k1Compressed) => {
+                PublicKeyType::Secp256k1
+            }
+            (KeyCurve::Secp256k1, PublicKeyEncoding::Secp256k1Uncompressed) => {
+                PublicKeyType::Secp256k1Extended
+            }
             (KeyCurve::Ed25519, PublicKeyEncoding::Ed25519) => PublicKeyType::Ed25519,
             (KeyCurve::Schnorr, PublicKeyEncoding::Schnorr) => PublicKeyType::Schnorr,
             _ => return Err(CryptoError::CurveMismatch),
@@ -103,7 +110,10 @@ impl TrustCorePrivateKey {
         if self.curve != KeyCurve::Ed25519 {
             return Err(CryptoError::CurveMismatch);
         }
-        let signature = self.inner.sign(message, TrustCurve::Ed25519).map_err(|_| CryptoError::SigningFailed)?;
+        let signature = self
+            .inner
+            .sign(message, TrustCurve::Ed25519)
+            .map_err(|_| CryptoError::SigningFailed)?;
         if signature.len() != 64 {
             return Err(CryptoError::InvalidSignatureEncoding);
         }
@@ -118,8 +128,13 @@ impl TrustCorePrivateKey {
         if digest.len() != 32 {
             return Err(CryptoError::InvalidDigestLength);
         }
-        let signature = self.inner.sign(digest, TrustCurve::Secp256k1).map_err(|_| CryptoError::SigningFailed)?;
-        let signature: [u8; 65] = signature.try_into().map_err(|_| CryptoError::InvalidSignatureEncoding)?;
+        let signature = self
+            .inner
+            .sign(digest, TrustCurve::Secp256k1)
+            .map_err(|_| CryptoError::SigningFailed)?;
+        let signature: [u8; 65] = signature
+            .try_into()
+            .map_err(|_| CryptoError::InvalidSignatureEncoding)?;
         if signature[64] > 1 {
             return Err(CryptoError::InvalidSignatureEncoding);
         }
@@ -129,7 +144,9 @@ impl TrustCorePrivateKey {
     /// Ethereum/BNB/TRON-compatible RSV signature with v in 27 or 28.
     pub fn sign_ethereum_digest(&self, digest: &[u8]) -> Result<[u8; 65], CryptoError> {
         let mut signature = self.sign_secp256k1_recoverable(digest)?;
-        signature[64] = signature[64].checked_add(27).ok_or(CryptoError::InvalidSignatureEncoding)?;
+        signature[64] = signature[64]
+            .checked_add(27)
+            .ok_or(CryptoError::InvalidSignatureEncoding)?;
         Ok(signature)
     }
 
@@ -156,7 +173,10 @@ impl TrustCorePrivateKey {
         if digest.len() != 32 {
             return Err(CryptoError::InvalidDigestLength);
         }
-        let signature = self.inner.sign(digest, TrustCurve::Schnorr).map_err(|_| CryptoError::SigningFailed)?;
+        let signature = self
+            .inner
+            .sign(digest, TrustCurve::Schnorr)
+            .map_err(|_| CryptoError::SigningFailed)?;
         if signature.len() != 64 {
             return Err(CryptoError::InvalidSignatureEncoding);
         }
@@ -171,11 +191,15 @@ mod tests {
 
     fn decode_hex(value: &str) -> Vec<u8> {
         assert_eq!(value.len() % 2, 0);
-        value.as_bytes().chunks_exact(2).map(|pair| {
-            let high = (pair[0] as char).to_digit(16).unwrap();
-            let low = (pair[1] as char).to_digit(16).unwrap();
-            ((high << 4) | low) as u8
-        }).collect()
+        value
+            .as_bytes()
+            .chunks_exact(2)
+            .map(|pair| {
+                let high = (pair[0] as char).to_digit(16).unwrap();
+                let low = (pair[1] as char).to_digit(16).unwrap();
+                ((high << 4) | low) as u8
+            })
+            .collect()
     }
 
     fn encode_hex(value: &[u8]) -> String {
@@ -185,7 +209,9 @@ mod tests {
     #[test]
     fn secp256k1_matches_pinned_trust_core_signature_vector() {
         let secret = decode_hex("afeefca74d9a325cf1d6b6911d61a65c32afa8e02bd5e78e2e4ac2910bab45f5");
-        let key = TrustCorePrivateKey::from_zeroizing_secret(Zeroizing::new(secret), KeyCurve::Secp256k1).unwrap();
+        let key =
+            TrustCorePrivateKey::from_zeroizing_secret(Zeroizing::new(secret), KeyCurve::Secp256k1)
+                .unwrap();
         let digest = keccak256(b"hello");
         let signature = key.sign_secp256k1_recoverable(&digest).unwrap();
         assert_eq!(encode_hex(&signature), "8720a46b5b3963790d94bcc61ad57ca02fd153584315bfa161ed3455e336ba624d68df010ed934b8792c5b6a57ba86c3da31d039f9612b44d1bf054132254de901");
@@ -204,15 +230,27 @@ mod tests {
     #[test]
     fn ed25519_matches_rfc8032_vector() {
         let secret = decode_hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
-        let key = TrustCorePrivateKey::from_zeroizing_secret(Zeroizing::new(secret), KeyCurve::Ed25519).unwrap();
-        assert_eq!(encode_hex(&key.public_key(PublicKeyEncoding::Ed25519).unwrap()), "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
-        assert_eq!(encode_hex(&key.sign_ed25519(b"").unwrap()), "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b");
+        let key =
+            TrustCorePrivateKey::from_zeroizing_secret(Zeroizing::new(secret), KeyCurve::Ed25519)
+                .unwrap();
+        assert_eq!(
+            encode_hex(&key.public_key(PublicKeyEncoding::Ed25519).unwrap()),
+            "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+        );
+        assert_eq!(
+            encode_hex(&key.sign_ed25519(b"").unwrap()),
+            "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+        );
     }
 
     #[test]
     fn invalid_key_and_wrong_curve_are_rejected() {
         assert_eq!(
-            TrustCorePrivateKey::from_zeroizing_secret(Zeroizing::new(vec![0u8; 31]), KeyCurve::Secp256k1).err(),
+            TrustCorePrivateKey::from_zeroizing_secret(
+                Zeroizing::new(vec![0u8; 31]),
+                KeyCurve::Secp256k1
+            )
+            .err(),
             Some(CryptoError::InvalidPrivateKey)
         );
         let secret = decode_hex("afeefca74d9a325cf1d6b6911d61a65c32afa8e02bd5e78e2e4ac2910bab45f5");
