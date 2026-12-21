@@ -1,0 +1,90 @@
+name: Unstoppable Native Baseline
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".gitmodules"
+      - "apps/android-native/**"
+      - "apps/ios-native/**"
+      - ".github/workflows/unstoppable-native-baseline.yml"
+  push:
+    branches: [migration/unstoppable-native-white-label]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unstoppable-native-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-baseline:
+    name: Android upstream baseline compile and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout NOVA with pinned upstream submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Verify pinned Android source exists
+        shell: bash
+        run: |
+          test -f apps/android-native/upstream/gradlew
+          test -f apps/android-native/upstream/settings.gradle.kts
+          git -C apps/android-native/upstream rev-parse HEAD
+
+      - name: Compile upstream CI debug variant
+        working-directory: apps/android-native/upstream
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:assembleCiDebug
+
+      - name: Run upstream app unit tests
+        working-directory: apps/android-native/upstream
+        run: ./gradlew --no-daemon :app:testCiDebugUnitTest
+
+  ios-baseline:
+    name: iOS upstream baseline build and tests
+    runs-on: macos-15
+    steps:
+      - name: Checkout NOVA with pinned upstream submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Verify pinned iOS source exists
+        shell: bash
+        run: |
+          test -d apps/ios-native/upstream/Wallet.xcworkspace
+          test -d apps/ios-native/upstream/packages/WalletCore
+          git -C apps/ios-native/upstream rev-parse HEAD
+
+      - name: Resolve Swift package dependencies
+        working-directory: apps/ios-native/upstream
+        run: xcodebuild -resolvePackageDependencies -workspace Wallet.xcworkspace -scheme Development
+
+      - name: Run WalletCore Swift package tests
+        working-directory: apps/ios-native/upstream
+        run: swift test --package-path packages/WalletCore
+
+      - name: Run iOS app tests on an available simulator
+        working-directory: apps/ios-native/upstream
+        shell: bash
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); xs=[x for group in d["devices"].values() for x in group if x.get("isAvailable") and x["name"].startswith("iPhone")]; print(xs[0]["udid"] if xs else "")')"
+          test -n "$DEVICE_ID"
+          xcodebuild test -workspace Wallet.xcworkspace -scheme Development -destination "platform=iOS Simulator,id=$DEVICE_ID" CODE_SIGNING_ALLOWED=NO

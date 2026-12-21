@@ -116,11 +116,19 @@ export default function WalletWorkspace({ address, onLock }: { address: string; 
 
   const shield = (
     <div className="workspace-stack">
-      <div className="workspace-page-intro"><span className="workspace-eyebrow">NOVA SHIELD</span><h2>安全中心</h2><p>Shield 负责给出风险证据与提示，最终操作权始终属于用户。</p></div>
-      <article className="workspace-shield-level"><span>R1</span><div><strong>未知 / 未验证合约 · 普通提醒</strong><p>未知合约默认 R1 常规安全提示。单凭资料缺失或无法解析，不自动升高风险。</p></div></article>
+      <div className="workspace-page-intro"><span className="workspace-eyebrow">NOVA SHIELD / LOCAL SAFETY ASSISTANT</span><h2>安全中心</h2><p>去中心化、本地运行的钱包安全辅助系统。提供风险证据、警示和有限提醒；不接管钱包，也不限制用户的一般操作。</p></div>
+      <section className="workspace-card" style={{ border: "2px solid rgba(224,185,96,.7)", background: "linear-gradient(145deg,#173b25,#092314)" }}>
+        <div className="workspace-card-heading"><div><span className="workspace-eyebrow">YOUR WALLET · YOUR DECISION</span><h3>NOVA Shield 的权限边界</h3></div><span className="workspace-tag">LOCAL ASSISTANT</span></div>
+        <p>Shield 在本地钱包可观察的请求边界提供辅助风险评估。风险检查不需要取得助记词、私钥或钱包解密密码。</p>
+        <div className="workspace-shield-level"><span>01</span><div><strong>风险提示与证据说明</strong><p>对网站、DApp、合约、授权和交易提供风险级别、证据来源与判断依据。未知或证据不足的对象采用 R1 普通提醒。</p></div></div>
+        <div className="workspace-shield-level medium"><span>02</span><div><strong>永久 / 无限权限授权的 30 秒提醒</strong><p>仅针对可能赋予合约长期、无限额度或广泛资产控制权限的授权请求，提供明确的 30 秒额外审阅提醒；不是普通转账锁，也不是自动拒绝。</p></div></div>
+        <div className="workspace-shield-level"><span>03</span><div><strong>用户始终拥有最终决定权</strong><p>提醒不会冻结资产、擅自取消请求、修改交易内容或永久阻止操作。用户仍可自行决定是否继续。</p></div></div>
+      </section>
+      <article className="workspace-shield-level"><span>R1</span><div><strong>未知 / 未验证合约 · 普通提醒</strong><p>资料缺失或无法验证不代表恶意，也不代表安全；只提供常规提醒。</p></div></article>
       <article className="workspace-shield-level medium"><span>R2</span><div><strong>存在额外风险证据</strong><p>展示证据来源、时间和置信度，提供谨慎提醒。</p></div></article>
-      <article className="workspace-shield-level high"><span>R3</span><div><strong>强风险证据</strong><p>有强证据时强化提醒，不把间接关联当作直接定罪。</p></div></article>
-      <div className="workspace-warning"><strong>不可越权边界</strong><p>Shield 不得阻止收款、付款、转账、签名或广播；不得冻结资产、自动拒绝或修改交易 payload。安全提示不得替代用户决定。</p></div>
+      <article className="workspace-shield-level high"><span>R3</span><div><strong>强风险证据</strong><p>有强风险证据时强化警示，但不把间接关联当作直接定罪。</p></div></article>
+      <div className="workspace-empty"><span>◇</span><strong>本地安全评估记录尚未接入</strong><p>当前版本尚未连接本地事件存储和真实风险评估引擎，因此这里不会虚构扫描记录、风险数量或拦截次数。</p></div>
+      <div className="workspace-warning"><strong>明确承诺：Shield 不限制你的钱包行为</strong><p>不阻止收款、付款、转账、连接 DApp、签名或广播；不冻结资产，不自动拒绝用户授权的操作。协议本身无效或交易无法广播时，由钱包核心按链规则报告错误，那不是 Shield 越权拦截。</p></div>
     </div>
   );
 
