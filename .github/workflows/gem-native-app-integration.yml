@@ -79,14 +79,20 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
 
       - name: Verify Android SDK availability
         shell: bash
         run: |
-          test -n "${ANDROID_HOME:-}"
-          sdkmanager --list_installed | head -n 80
+          test -n "$ANDROID_HOME"
+          command -v sdkmanager
+          test -d "$ANDROID_HOME/platform-tools"
 
       - name: Apply Trust Wallet Core as Gem's canonical signer
         run: python scripts/apply_gem_trust_core_overlay.py
