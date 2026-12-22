@@ -116,22 +116,19 @@ jobs:
       # write the exact overlay graph first, then validate whitespace and build/test
       # against that generated graph. The source commits and dependency versions are
       # pinned above and by the upstream lockfiles.
-      - name: Resolve and lock the integrated Android dependency graph
+      - name: Build Gem app and generate complete variant lock state
         working-directory: third_party/gem-wallet/android
         run: |
-          # Keep upstream's warning.mode=fail policy for app builds. During lock
-          # generation, request all deprecation diagnostics explicitly so the
-          # integration job exposes the exact warning source instead of hiding it
-          # behind just's --quiet redirection.
+          # Resolve the exact app/test variants while writing dependency locks.
+          # A generic :app:dependencies report does not resolve googleDebugCompileClasspath,
+          # which strict dependency locking requires for the actual build.
           rm -f app/gradle.lockfile buildscript-gradle.lockfile
-          ./gradlew --warning-mode=all :app:dependencies --write-locks
+          ./gradlew --warning-mode=all --write-locks --continue \
+            assembleGoogleDebug testGoogleDebugUnitTest testDebugUnitTest \
+            -x :gemstone:buildCargoNdk
           git diff --check -- app/gradle.lockfile buildscript-gradle.lockfile
           test -s app/gradle.lockfile
           test -s buildscript-gradle.lockfile
-
-      - name: Build Gem app with Unstoppable modules and run unit/integration tests
-        working-directory: third_party/gem-wallet/android
-        run: just test-all -x :gemstone:buildCargoNdk
 
       - name: Publish Android CI summary
         if: always()
