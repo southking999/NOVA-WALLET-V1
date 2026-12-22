@@ -21,6 +21,8 @@ EXPECTED_BLOBS = {
     "core/crates/signer/src/secp256k1.rs": "6dfe22406c1888f05ddc0f26e7ef940901be4277",
     "core/crates/signer/src/ed25519.rs": "f46904a505b80b3b50f28fa442919cedb177cf97",
     "core/crates/gem_solana/src/provider/transaction_mapper.rs": "bc672fe2827259bb9d1c8bc9c88723dd74be2750",
+    "core/crates/gem_bitcoin/Cargo.toml": "7753e3dfc7b1b0bce980b3cbecba2754ed9a2bbc",
+    "core/crates/gem_bitcoin/src/signer/transaction.rs": "c91b5a0b06c1706099388c0ad8e45041e6e4ed85",
 }
 
 
@@ -301,6 +303,169 @@ impl Ed25519KeyPair {
     write_text(path, replacement)
 
 
+
+def apply_bitcoin_trust_core_overlay() -> None:
+    """Route Bitcoin UTXO ECDSA signing through the opaque Trust Core key object."""
+    cargo = GEM / "core/crates/gem_bitcoin/Cargo.toml"
+    cargo_source = cargo.read_text(encoding="utf-8")
+    if "nova-trust-core" not in cargo_source:
+        cargo_source = replace_once(
+            cargo_source,
+            'signer = ["dep:bech32", "dep:bitcoin", "dep:gem_encoding", "dep:gem_hash"]',
+            'signer = ["dep:bech32", "dep:bitcoin", "dep:gem_encoding", "dep:gem_hash", "dep:nova-trust-core"]',
+            "enable Trust Core for Bitcoin signer",
+        )
+        cargo_source = replace_once(
+            cargo_source,
+            'bitcoin = { workspace = true, optional = true }\n',
+            'bitcoin = { workspace = true, optional = true }\n'
+            'nova-trust-core = { path = "../../../../../packages/nova-trust-core", optional = true }\n',
+            "add Bitcoin Trust Core adapter dependency",
+        )
+        write_text(cargo, cargo_source)
+
+    path = GEM / "core/crates/gem_bitcoin/src/signer/transaction.rs"
+    source = path.read_text(encoding="utf-8")
+    if "NOVA_TRUST_CORE_BITCOIN_SIGNER" in source:
+        return
+
+    source = replace_once(
+        source,
+        'use primitives::{BitcoinChain, SignerError};\n',
+        'use primitives::{BitcoinChain, SignerError};\n'
+        'use nova_trust_core::{KeyCurve, PublicKeyEncoding, TrustCorePrivateKey};\n'
+        'use zeroize::Zeroizing;\n',
+        "import Trust Core Bitcoin key object",
+    )
+    source = replace_once(
+        source,
+        '''pub struct PlanSigningKey {
+    secret_key: ZeroizedSecretKey,
+    public_key: PublicKey,
+}''',
+        '''// NOVA_TRUST_CORE_BITCOIN_SIGNER
+pub struct PlanSigningKey {
+    // Legacy-only paths remain for non-NOVA chains such as Zcash/Bitcoin Cash.
+    // Bitcoin, Litecoin and Dogecoin use only the opaque Trust Core key object.
+    legacy_secret_key: Option<ZeroizedSecretKey>,
+    trust_core_key: Option<TrustCorePrivateKey>,
+    public_key: PublicKey,
+}''',
+        "store Bitcoin signing key as opaque Trust Core object",
+    )
+    source = replace_once(
+        source,
+        '''    pub fn new(chain: BitcoinChain, plan: &SpendPlan, private_key: &[u8]) -> Result<Self, SignerError> {
+        let secret_key = ZeroizedSecretKey(SecretKey::from_slice(private_key).map_err(|_| SignerError::invalid_input(format!("invalid {} private key", chain.get_chain())))?);
+        let public_key = PublicKey::new(Secp256k1PublicKey::from_secret_key(&Secp256k1::signing_only(), &secret_key.0));
+        validate_chain_input_types(chain, plan)?;
+        validate_public_key(chain, plan, &public_key)?;
+        validate_plan_amounts(chain, plan)?;
+        Ok(Self { secret_key, public_key })
+    }
+
+    pub fn secret_key(&self) -> &SecretKey {
+        &self.secret_key.0
+    }''',
+        '''    pub fn new(chain: BitcoinChain, plan: &SpendPlan, private_key: &[u8]) -> Result<Self, SignerError> {
+        let (legacy_secret_key, trust_core_key, public_key) = match chain {
+            BitcoinChain::Bitcoin | BitcoinChain::Litecoin | BitcoinChain::Doge | BitcoinChain::Dash => {
+                let key = TrustCorePrivateKey::from_zeroizing_secret(
+                    Zeroizing::new(private_key.to_vec()),
+                    KeyCurve::Secp256k1,
+                )
+                .map_err(|_| SignerError::invalid_input(format!("invalid {} private key", chain.get_chain())))?;
+                let public_bytes = key
+                    .public_key(PublicKeyEncoding::Secp256k1Compressed)
+                    .map_err(|_| SignerError::invalid_input(format!("invalid {} public key", chain.get_chain())))?;
+                let secp_public = Secp256k1PublicKey::from_slice(&public_bytes)
+                    .map_err(|_| SignerError::invalid_input(format!("invalid {} public key", chain.get_chain())))?;
+                (None, Some(key), PublicKey::new(secp_public))
+            }
+            BitcoinChain::BitcoinCash | BitcoinChain::Zcash => {
+                let secret = ZeroizedSecretKey(SecretKey::from_slice(private_key).map_err(|_| SignerError::invalid_input(format!("invalid {} private key", chain.get_chain())))?);
+                let public = PublicKey::new(Secp256k1PublicKey::from_secret_key(&Secp256k1::signing_only(), &secret.0));
+                (Some(secret), None, public)
+            }
+        };
+        validate_chain_input_types(chain, plan)?;
+        validate_public_key(chain, plan, &public_key)?;
+        validate_plan_amounts(chain, plan)?;
+        Ok(Self { legacy_secret_key, trust_core_key, public_key })
+    }
+
+    pub fn secret_key(&self) -> &SecretKey {
+        &self.legacy_secret_key.as_ref().expect("legacy secret key is only available for non-NOVA Bitcoin-family chains").0
+    }
+
+    pub fn trust_core_key(&self) -> &TrustCorePrivateKey {
+        self.trust_core_key.as_ref().expect("Trust Core key is only available for NOVA Bitcoin-family chains")
+    }''',
+        "construct Trust Core key for Bitcoin-family signer",
+    )
+    source = replace_once(
+        source,
+        '''    let key = PlanSigningKey::new(chain, plan, private_key)?;
+    let secp = Secp256k1::signing_only();
+
+    let transaction = match chain {
+        BitcoinChain::BitcoinCash => sign_bitcoin_cash(plan, key.secret_key(), key.public_key(), &secp)?,
+        BitcoinChain::Bitcoin | BitcoinChain::Litecoin | BitcoinChain::Doge | BitcoinChain::Dash => sign_standard(plan, key.secret_key(), key.public_key(), &secp)?,
+        BitcoinChain::Zcash => return SignerError::invalid_input_err("Zcash transactions are signed by gem_zcash"),
+    };''',
+        '''    let key = PlanSigningKey::new(chain, plan, private_key)?;
+
+    let transaction = match chain {
+        BitcoinChain::BitcoinCash => sign_bitcoin_cash(plan, key.secret_key(), key.public_key(), &Secp256k1::signing_only())?,
+        BitcoinChain::Bitcoin | BitcoinChain::Litecoin | BitcoinChain::Doge | BitcoinChain::Dash => sign_standard(plan, key.trust_core_key(), key.public_key())?,
+        BitcoinChain::Zcash => return SignerError::invalid_input_err("Zcash transactions are signed by gem_zcash"),
+    };''',
+        "route Bitcoin UTXO signing through Trust Core",
+    )
+    source = replace_once(
+        source,
+        '''fn sign_standard<C: Signing>(plan: &SpendPlan, secret_key: &SecretKey, public_key: &PublicKey, secp: &Secp256k1<C>) -> Result<Transaction, SignerError> {''',
+        '''fn sign_standard(plan: &SpendPlan, signing_key: &TrustCorePrivateKey, public_key: &PublicKey) -> Result<Transaction, SignerError> {''',
+        "remove raw secret from standard Bitcoin signer",
+    )
+    old_signature_call = 'der_signature(secp, secret_key, Message::from(sighash), EcdsaSighashType::All.to_u32() as u8)'
+    if source.count(old_signature_call) != 2:
+        fail(f"Expected two standard Bitcoin signature call sites, found {source.count(old_signature_call)}")
+    source = source.replace(
+        old_signature_call,
+        'der_signature_trust_core(signing_key, Message::from(sighash), EcdsaSighashType::All.to_u32() as u8)?',
+    )
+    source = replace_once(
+        source,
+        '''pub fn der_signature<C: Signing>(secp: &Secp256k1<C>, secret_key: &SecretKey, message: Message, sighash_byte: u8) -> Vec<u8> {
+    let signature = secp.sign_ecdsa(&message, secret_key);
+    let mut bytes = signature.serialize_der().to_vec();
+    bytes.push(sighash_byte);
+    bytes
+}''',
+        '''/// Build a Bitcoin DER+sighash signature using the opaque Trust Core key.
+pub fn der_signature_trust_core(key: &TrustCorePrivateKey, message: Message, sighash_byte: u8) -> Result<Vec<u8>, SignerError> {
+    let recoverable = key
+        .sign_secp256k1_recoverable(message.as_ref())
+        .map_err(|_| SignerError::signing_error("Trust Core Bitcoin signature failed"))?;
+    let signature = bitcoin::secp256k1::ecdsa::Signature::from_compact(&recoverable[..64])
+        .map_err(|_| SignerError::signing_error("Trust Core returned an invalid Bitcoin signature"))?;
+    let mut bytes = signature.serialize_der().to_vec();
+    bytes.push(sighash_byte);
+    Ok(bytes)
+}
+
+/// Legacy helper retained for non-NOVA Bitcoin-family transaction consumers.
+pub fn der_signature<C: Signing>(secp: &Secp256k1<C>, secret_key: &SecretKey, message: Message, sighash_byte: u8) -> Vec<u8> {
+    let signature = secp.sign_ecdsa(&message, secret_key);
+    let mut bytes = signature.serialize_der().to_vec();
+    bytes.push(sighash_byte);
+    bytes
+}''',
+        "add Trust Core Bitcoin DER signature conversion",
+    )
+    write_text(path, source)
+
 def main() -> None:
     verify_pins()
     cargo_path = GEM / "core/crates/signer/Cargo.toml"
@@ -328,6 +493,7 @@ def main() -> None:
     apply_secp256k1_overlay()
     apply_ed25519_overlay()
     apply_solana_copy_lint_fix()
+    apply_bitcoin_trust_core_overlay()
 
     # Respect Gem's own rustfmt configuration (max width and style options)
     # so this overlay does not impose NOVA's formatting on upstream source.
