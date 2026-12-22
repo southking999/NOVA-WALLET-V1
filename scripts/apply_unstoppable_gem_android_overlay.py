@@ -104,12 +104,12 @@ def main() -> None:
         raw = build_path.read_bytes()
         if git_blob_sha(raw) != GEM_ANDROID_BUILD_BLOB:
             fail("Gem android/build.gradle.kts changed from the pinned, reviewed source blob")
-        marker = 'allprojects {\\n    repositories {\\n        google()\\n        mavenCentral()\\n    }'
+        marker = 'allprojects {\n    repositories {\n        google()\n        mavenCentral()\n    }'
         if build_gradle.count(marker) != 1:
             fail("Gem allprojects repository insertion point is missing or ambiguous")
         build_gradle = build_gradle.replace(
             marker,
-            marker.replace('\\n    }', '\\n' + jitpack_repo + '\\n    }'),
+            marker.replace('\n    }', '\n' + jitpack_repo + '\n    }'),
             1,
         )
         write_utf8(build_path, build_gradle)
