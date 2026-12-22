@@ -7,8 +7,10 @@ on:
       - ".github/workflows/gem-native-app-integration.yml"
       - "scripts/apply_gem_trust_core_overlay.py"
       - "scripts/apply_unstoppable_gem_android_overlay.py"
+      - "scripts/apply_unstoppable_gem_ios_overlay.py"
       - "packages/nova-trust-core/**"
       - "apps/android-native/upstream"
+      - "apps/ios-native/upstream"
       - "third_party/gem-wallet"
       - "third_party/trust-wallet-core"
   pull_request:
@@ -53,6 +55,7 @@ jobs:
         run: |
           test "$(git -C third_party/gem-wallet rev-parse HEAD)" = "$GEM_COMMIT"
           test "$(git -C third_party/trust-wallet-core rev-parse HEAD)" = "$TRUST_CORE_COMMIT"
+          test "$(git -C apps/ios-native/upstream rev-parse HEAD)" = "9e9891264094c102394f5e1a4326771f9c517bd9"
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
@@ -180,6 +183,9 @@ jobs:
 
       - name: Apply Trust Wallet Core as Gem's canonical signer
         run: python scripts/apply_gem_trust_core_overlay.py
+
+      - name: Integrate Unstoppable WalletCore into Gem iOS
+        run: python scripts/apply_unstoppable_gem_ios_overlay.py
 
       - name: Install Gem iOS toolchains
         working-directory: third_party/gem-wallet/ios
