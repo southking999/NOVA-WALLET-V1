@@ -1,18 +1,6 @@
 name: NOVA Gem native Android and iOS integration
 
 on:
-  push:
-    branches: [feature/gem-trust-core-signer-overlay]
-    paths:
-      - ".github/workflows/gem-native-app-integration.yml"
-      - "scripts/apply_gem_trust_core_overlay.py"
-      - "scripts/apply_unstoppable_gem_android_overlay.py"
-      - "scripts/apply_unstoppable_gem_ios_overlay.py"
-      - "packages/nova-trust-core/**"
-      - "apps/android-native/upstream"
-      - "apps/ios-native/upstream"
-      - "third_party/gem-wallet"
-      - "third_party/trust-wallet-core"
   pull_request:
     branches: [main, feature/trust-core-rust-crypto-adapter]
     paths:
