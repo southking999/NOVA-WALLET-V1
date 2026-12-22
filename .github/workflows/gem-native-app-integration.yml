@@ -105,6 +105,31 @@ jobs:
       # write the exact overlay graph first, then validate whitespace and build/test
       # against that generated graph. The source commits and dependency versions are
       # pinned above and by the upstream lockfiles.
+      - name: Enable core library desugaring required by Unstoppable WalletKit
+        working-directory: third_party/gem-wallet/android
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("app/build.gradle.kts")
+          source = path.read_text(encoding="utf-8")
+          compile_anchor = "    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17"
+          compile_patch = "    compileOptions {\n        isCoreLibraryDesugaringEnabled = true // NOVA-CORE-LIBRARY-DESUGARING\n        sourceCompatibility = JavaVersion.VERSION_17"
+          dependency_anchor = 'dependencies {\n    implementation(project(":ui"))\n'
+          dependency_patch = 'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5") // NOVA-CORE-LIBRARY-DESUGARING\n    implementation(project(":ui"))\n'
+
+          if "NOVA-CORE-LIBRARY-DESUGARING" not in source:
+              if source.count(compile_anchor) != 1 or source.count(dependency_anchor) != 1:
+                  raise SystemExit("Gem app Gradle source anchors changed; refusing an unsafe desugaring patch")
+              source = source.replace(compile_anchor, compile_patch, 1)
+              source = source.replace(dependency_anchor, dependency_patch, 1)
+              path.write_text(source, encoding="utf-8", newline="\n")
+          elif compile_patch not in source or dependency_patch not in source:
+              raise SystemExit("NOVA desugaring marker exists but its compile option/dependency is incomplete")
+          print("PASS: core library desugaring is enabled for the Gem host app")
+          PY
+
       - name: Diagnose conflicting Android runtime dependencies
         working-directory: third_party/gem-wallet/android
         run: |
