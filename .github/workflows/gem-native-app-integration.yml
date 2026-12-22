@@ -110,7 +110,8 @@ jobs:
         run: |
           # DependencyInsight must resolve the merged graph without stale strict lock state.
           rm -f app/gradle.lockfile buildscript-gradle.lockfile
-          ./gradlew :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency com.google.protobuf:protobuf-java --console=plain
+          ./gradlew --no-configuration-cache :app:dependencies --configuration googleDebugRuntimeClasspath --console=plain >/tmp/nova-runtime-dependencies.txt
+          ./gradlew --no-configuration-cache :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency com.google.protobuf:protobuf-java --console=plain
           ./gradlew :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency com.google.protobuf:protobuf-javalite --console=plain
           ./gradlew :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency org.bouncycastle:bcprov-jdk15on --console=plain
           ./gradlew :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency org.bouncycastle:bcprov-jdk15to18 --console=plain
