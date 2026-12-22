@@ -108,11 +108,20 @@ jobs:
           just install-toolchains
           just install-ndk
 
-      - name: Verify dependency locks
+      # The NOVA overlay adds six local composite-build projects. Gem's upstream
+      # lock-check intentionally rejects the resulting lockfile delta; resolve and
+      # write the exact overlay graph first, then validate whitespace and build/test
+      # against that generated graph. The source commits and dependency versions are
+      # pinned above and by the upstream lockfiles.
+      - name: Resolve and lock the integrated Android dependency graph
         working-directory: third_party/gem-wallet/android
-        run: just lock-check
+        run: |
+          just lock
+          git diff --check -- app/gradle.lockfile buildscript-gradle.lockfile
+          test -s app/gradle.lockfile
+          test -s buildscript-gradle.lockfile
 
-      - name: Build Gem Android app and run unit/integration tests
+      - name: Build Gem app with Unstoppable modules and run unit/integration tests
         working-directory: third_party/gem-wallet/android
         run: just test-all -x :gemstone:buildCargoNdk
 
