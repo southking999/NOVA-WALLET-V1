@@ -472,27 +472,35 @@ def main() -> None:
     secp_path = GEM / "core/crates/signer/src/secp256k1.rs"
     ed_path = GEM / "core/crates/signer/src/ed25519.rs"
     targets = [cargo_path, secp_path, ed_path]
+    bitcoin_cargo_path = GEM / "core/crates/gem_bitcoin/Cargo.toml"
+    bitcoin_signer_path = GEM / "core/crates/gem_bitcoin/src/signer/transaction.rs"
 
     markers = [
         "nova-trust-core" in cargo_path.read_text(encoding="utf-8"),
         "TrustCorePrivateKey" in secp_path.read_text(encoding="utf-8"),
         "TrustCorePrivateKey" in ed_path.read_text(encoding="utf-8"),
     ]
-    if all(markers):
-        print("OK: Gem Trust Core signer overlay is already applied.")
-        return
-    if any(markers):
-        fail("Gem Trust Core overlay is partially applied; inspect the worktree before continuing.")
+    if not all(markers) and any(markers):
+        fail("Gem shared signer overlay is partially applied; inspect the worktree before continuing.")
 
-    for path in targets:
-        status = git("-C", str(GEM), "status", "--short", "--", str(path.relative_to(GEM)))
+    if not all(markers):
+        for path in targets:
+            status = git("-C", str(GEM), "status", "--short", "--", str(path.relative_to(GEM)))
+            if status:
+                fail(f"Gem signer file already has local changes: {path.relative_to(GEM)}")
+        apply_cargo_overlay()
+        apply_secp256k1_overlay()
+        apply_ed25519_overlay()
+        apply_solana_copy_lint_fix()
+
+    if "NOVA_TRUST_CORE_BITCOIN_SIGNER" not in bitcoin_signer_path.read_text(encoding="utf-8"):
+        status = git("-C", str(GEM), "status", "--short", "--", str(bitcoin_signer_path.relative_to(GEM)))
         if status:
-            fail(f"Gem signer file already has local changes: {path.relative_to(GEM)}")
-
-    apply_cargo_overlay()
-    apply_secp256k1_overlay()
-    apply_ed25519_overlay()
-    apply_solana_copy_lint_fix()
+            fail(f"Gem Bitcoin signer file already has local changes: {bitcoin_signer_path.relative_to(GEM)}")
+    if "nova-trust-core" not in bitcoin_cargo_path.read_text(encoding="utf-8"):
+        status = git("-C", str(GEM), "status", "--short", "--", str(bitcoin_cargo_path.relative_to(GEM)))
+        if status:
+            fail(f"Gem Bitcoin Cargo manifest already has local changes: {bitcoin_cargo_path.relative_to(GEM)}")
     apply_bitcoin_trust_core_overlay()
 
     # Respect Gem's own rustfmt configuration (max width and style options)
@@ -502,8 +510,8 @@ def main() -> None:
         cwd=ROOT,
         check=True,
     )
-    print("PASS: Gem secp256k1 and Ed25519 signer helpers now use the NOVA Trust Core adapter.")
-    print("NOTE: chain transaction serialization and Bitcoin-specific script/SIGHASH handling remain in Gem and require separate tests.")
+    print("PASS: Gem secp256k1, Ed25519 and Bitcoin UTXO signing use the NOVA Trust Core adapter.")
+    print("NOTE: XRP and Stellar transaction serialization remains in Gem, with leaf signing routed through Trust Core; chain-specific transaction tests remain acceptance gates.")
 
 
 if __name__ == "__main__":
