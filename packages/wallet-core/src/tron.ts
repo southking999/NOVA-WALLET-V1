@@ -169,6 +169,20 @@ export function deriveTronAddress(recoveryPhrase: string, addressIndex = 0): str
   return tronHexToBase58(TRON_HEX_PREFIX + account.address.slice(2));
 }
 
+/** Derives only the public TRON address from a locally encrypted BIP-39 vault. */
+export async function deriveEncryptedTronAddress(args: {
+  readonly encryptedSecret: EncryptedSecret;
+  readonly password: string;
+  readonly addressIndex?: number;
+}): Promise<string> {
+  let recoveryPhrase = await decryptSecret(args.encryptedSecret, args.password);
+  try {
+    return deriveTronAddress(recoveryPhrase, args.addressIndex ?? 0);
+  } finally {
+    recoveryPhrase = "";
+  }
+}
+
 type ProtoField = {
   readonly number: number;
   readonly wireType: number;

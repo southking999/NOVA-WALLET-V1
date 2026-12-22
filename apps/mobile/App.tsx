@@ -5,6 +5,7 @@ import EvmSendFlow from "./src/EvmSendFlow";
 import ShieldCenter from "./src/ShieldCenter";
 import ReceiveCenter from "./src/ReceiveCenter";
 import ActivityCenter from "./src/ActivityCenter";
+import TronSendFlow from "./src/TronSendFlow";
 import NovaButton from "./src/NovaButton";
 import {
   assessIncomingTokenAuthenticity,
@@ -29,7 +30,7 @@ import {
 import { SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { loadEncryptedSecret, loadRecoveryPhraseBackupConfirmed } from "./src/secure-vault-storage";
 
-type Tab = "Home" | "Wallet" | "Send" | "Receive" | "Activity" | "Assets" | "Shield" | "Settings";
+type Tab = "Home" | "Wallet" | "Send" | "Receive" | "Activity" | "Assets" | "Shield" | "Settings" | "TronSend";
 type BackupStatus = "checking" | "none" | "pending" | "confirmed" | "unknown";
 
 const emerald = "#12D6A0";
@@ -289,7 +290,7 @@ export default function App() {
       <View style={styles.quickGrid}>
         <QuickCircle glyph="↗" label="发送" disabled={!walletAddress} onPress={() => setTab("Send")} />
         <QuickCircle glyph="↓" label="接收" onPress={() => setTab("Receive")} />
-        <QuickCircle glyph="⌘" label="DApp" disabled />
+        <QuickCircle glyph="T" label="TRX" disabled={!walletAddress} onPress={() => setTab("TronSend")} />
         <QuickCircle glyph="•••" label="更多" onPress={() => setTab("Settings")} />
       </View>
       <View style={styles.card}>
@@ -350,6 +351,7 @@ export default function App() {
     </View>
   );
   const renderSend = () => <EvmSendFlow walletAddress={walletAddress} onClose={() => setTab("Home")} />;
+  const renderTronSend = () => <TronSendFlow onClose={() => setTab("Home")} />;
   const renderReceive = () => <ReceiveCenter
     walletAddress={walletAddress}
     network={evmNetwork}
@@ -365,7 +367,7 @@ export default function App() {
       <StatusBar barStyle="light-content" backgroundColor="#041510" />
       <View style={styles.header}><View style={styles.brandMark}><Text style={styles.brandMarkText}>N</Text></View><Text style={styles.brand}>NOVA</Text><View style={styles.preview}><Text style={styles.previewText}>PREVIEW</Text></View></View>
       <ScrollView contentContainerStyle={styles.content}>
-        {tab === "Home" ? renderHome() : tab === "Wallet" ? <WalletOnboarding onClose={() => setTab("Home")} onWalletReady={setWalletAddress} onBackupStatusChange={handleBackupStatusChange} backupRequestId={backupRequestId} /> : tab === "Send" ? renderSend() : tab === "Receive" ? renderReceive() : tab === "Activity" ? renderActivity() : tab === "Assets" ? renderAssets() : tab === "Shield" ? <ShieldCenter walletAddress={walletAddress} incomingTokenAlerts={receivedTokenAlerts} /> : renderSettings()}
+        {tab === "Home" ? renderHome() : tab === "Wallet" ? <WalletOnboarding onClose={() => setTab("Home")} onWalletReady={setWalletAddress} onBackupStatusChange={handleBackupStatusChange} backupRequestId={backupRequestId} /> : tab === "Send" ? renderSend() : tab === "TronSend" ? renderTronSend() : tab === "Receive" ? renderReceive() : tab === "Activity" ? renderActivity() : tab === "Assets" ? renderAssets() : tab === "Shield" ? <ShieldCenter walletAddress={walletAddress} incomingTokenAlerts={receivedTokenAlerts} /> : renderSettings()}
         <Text style={styles.notice}>{notice}</Text>
         <Text style={styles.footer}>NOVA WALLET · V1 DEVELOPMENT PREVIEW</Text>
       </ScrollView>
