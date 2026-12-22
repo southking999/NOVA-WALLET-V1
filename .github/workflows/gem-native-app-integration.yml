@@ -105,6 +105,15 @@ jobs:
       # write the exact overlay graph first, then validate whitespace and build/test
       # against that generated graph. The source commits and dependency versions are
       # pinned above and by the upstream lockfiles.
+      - name: Diagnose conflicting Android runtime dependencies
+        working-directory: third_party/gem-wallet/android
+        run: |
+          ./gradlew :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency com.google.protobuf:protobuf-java --console=plain
+          ./gradlew :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency com.google.protobuf:protobuf-javalite --console=plain
+          ./gradlew :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency org.bouncycastle:bcprov-jdk15on --console=plain
+          ./gradlew :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency org.bouncycastle:bcprov-jdk15to18 --console=plain
+          ./gradlew :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency org.bouncycastle:bcprov-jdk18on --console=plain
+
       - name: Build Gem app and generate complete variant lock state
         working-directory: third_party/gem-wallet/android
         run: |
