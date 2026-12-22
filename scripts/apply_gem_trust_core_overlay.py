@@ -75,6 +75,8 @@ def verify_pins() -> None:
                 continue
             if "TrustCorePrivateKey" in text:
                 continue
+            if "NOVA_V1_CHAIN_PROFILE" in text:
+                continue
             if (
                 relative.endswith("transaction_mapper.rs")
                 and "(failed.transaction_type.clone(), failed.state," in text
