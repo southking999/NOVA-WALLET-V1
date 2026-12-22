@@ -23,6 +23,8 @@ EXPECTED_BLOBS = {
     "core/crates/gem_solana/src/provider/transaction_mapper.rs": "bc672fe2827259bb9d1c8bc9c88723dd74be2750",
     "core/crates/gem_bitcoin/Cargo.toml": "7753e3dfc7b1b0bce980b3cbecba2754ed9a2bbc",
     "core/crates/gem_bitcoin/src/signer/transaction.rs": "c91b5a0b06c1706099388c0ad8e45041e6e4ed85",
+    "core/gemstone/src/services/chain/rules.rs": "e0dbd913dcd595ecf4c0c09db406b7897ee347fa",
+    "core/gemstone/src/services/chain/mod.rs": "7544fd65ed085a9c7bc8648b36527fcdaba7b208",
 }
 
 
@@ -466,6 +468,110 @@ pub fn der_signature<C: Signing>(secp: &Secp256k1<C>, secret_key: &SecretKey, me
     )
     write_text(path, source)
 
+
+def apply_nova_v1_chain_profile_overlay() -> None:
+    """Expose and enforce NOVA's seven-chain profile in Gemstone chain selection."""
+    rules_path = GEM / "core/gemstone/src/services/chain/rules.rs"
+    source = rules_path.read_text(encoding="utf-8")
+    if "NOVA_V1_CHAIN_PROFILE" not in source:
+        source = replace_once(
+            source,
+            'use crate::services::collections::unique;\n',
+            'use crate::services::collections::unique;\n\n'
+            '// NOVA_V1_CHAIN_PROFILE: V1 ships exactly these seven mainnet families.\n'
+            'const NOVA_V1_CHAINS: [Chain; 7] = [\n'
+            '    Chain::Bitcoin,\n'
+            '    Chain::Ethereum,\n'
+            '    Chain::SmartChain,\n'
+            '    Chain::Tron,\n'
+            '    Chain::Xrp,\n'
+            '    Chain::Solana,\n'
+            '    Chain::Stellar,\n'
+            '];\n\n'
+            'pub fn nova_v1_chains() -> Vec<Chain> {\n'
+            '    NOVA_V1_CHAINS.to_vec()\n'
+            '}\n\n'
+            'pub fn filter_nova_v1_chains(chains: Vec<Chain>) -> Vec<Chain> {\n'
+            '    chains.into_iter().filter(|chain| NOVA_V1_CHAINS.contains(chain)).collect()\n'
+            '}\n',
+            "declare the NOVA V1 seven-chain allowlist",
+        )
+        source = replace_once(
+            source,
+            '''pub fn chains_by_rank() -> Vec<Chain> {
+    let mut chains = Chain::all();
+    chains.sort_by_key(|chain| Reverse(AssetId::from_chain(*chain).default_rank()));
+    chains
+}''',
+            '''pub fn chains_by_rank() -> Vec<Chain> {
+    let mut chains = nova_v1_chains();
+    chains.sort_by_key(|chain| Reverse(AssetId::from_chain(*chain).default_rank()));
+    chains
+}''',
+            "restrict the default chain selector to NOVA V1 networks",
+        )
+        source = replace_once(
+            source,
+            '''pub fn wallet_chains_by_rank(wallet: &Wallet) -> Vec<Chain> {
+    let mut chains = unique(wallet.accounts.iter().map(|account| account.chain));
+    chains.sort_by_key(|chain| Reverse(AssetId::from_chain(*chain).default_rank()));
+    chains
+}''',
+            '''pub fn wallet_chains_by_rank(wallet: &Wallet) -> Vec<Chain> {
+    let mut chains = filter_nova_v1_chains(unique(wallet.accounts.iter().map(|account| account.chain)));
+    chains.sort_by_key(|chain| Reverse(AssetId::from_chain(*chain).default_rank()));
+    chains
+}''',
+            "restrict wallet chain filters to NOVA V1 networks",
+        )
+        source = replace_once(
+            source,
+            '''        let wallet = Wallet::mock_with_accounts(Account::mock_chains(&[Chain::Doge, Chain::Ethereum, Chain::Doge, Chain::Bitcoin], "address"));
+        assert_eq!(wallet_chains_by_rank(&wallet), vec![Chain::Bitcoin, Chain::Ethereum, Chain::Doge]);''',
+            '''        let wallet = Wallet::mock_with_accounts(Account::mock_chains(&[Chain::Doge, Chain::Ethereum, Chain::SmartChain, Chain::Bitcoin], "address"));
+        assert_eq!(wallet_chains_by_rank(&wallet), vec![Chain::Bitcoin, Chain::Ethereum, Chain::SmartChain]);''',
+            "update wallet chain profile test",
+        )
+        source = replace_once(
+            source,
+            '''        assert_eq!(chains.len(), Chain::all().len());
+        let ranks: Vec<i32> = chains.iter().map(|chain| AssetId::from_chain(*chain).default_rank()).collect();''',
+            '''        assert_eq!(chains.len(), 7);
+        assert_eq!(filter_nova_v1_chains(Chain::all()), nova_v1_chains());
+        let ranks: Vec<i32> = chains.iter().map(|chain| AssetId::from_chain(*chain).default_rank()).collect();''',
+            "assert the seven-chain profile",
+        )
+        write_text(rules_path, source)
+
+    mod_path = GEM / "core/gemstone/src/services/chain/mod.rs"
+    mod_source = mod_path.read_text(encoding="utf-8")
+    if "nova_v1_supported_chains" not in mod_source:
+        mod_source = replace_once(
+            mod_source,
+            '''#[uniffi::export]
+pub fn chain_row(chain: Chain) -> GemChainRow {
+    chain_row_with_standard(chain, None)
+}''',
+            '''// NOVA_V1_CHAIN_PROFILE: exported for native clients and automated profile checks.
+#[uniffi::export]
+pub fn nova_v1_supported_chains() -> Vec<Chain> {
+    rules::nova_v1_chains()
+}
+
+#[uniffi::export]
+pub fn chain_row(chain: Chain) -> GemChainRow {
+    chain_row_with_standard(chain, None)
+}''',
+            "export NOVA V1 chain profile to Android and iOS",
+        )
+    old_rows = '        rules::matching_chains(chains.unwrap_or_else(rules::chains_by_rank), &query).into_iter().map(chain_row).collect()'
+    new_rows = '        let offered = rules::filter_nova_v1_chains(chains.unwrap_or_else(rules::chains_by_rank));\n        rules::matching_chains(offered, &query).into_iter().map(chain_row).collect()'
+    if old_rows in mod_source:
+        mod_source = mod_source.replace(old_rows, new_rows, 1)
+    elif new_rows not in mod_source:
+        fail("Gem chain_rows insertion point is missing or ambiguous")
+    write_text(mod_path, mod_source)
+
 def main() -> None:
     verify_pins()
     cargo_path = GEM / "core/crates/signer/Cargo.toml"
@@ -502,6 +608,7 @@ def main() -> None:
         if status:
             fail(f"Gem Bitcoin Cargo manifest already has local changes: {bitcoin_cargo_path.relative_to(GEM)}")
     apply_bitcoin_trust_core_overlay()
+    apply_nova_v1_chain_profile_overlay()
 
     # Respect Gem's own rustfmt configuration (max width and style options)
     # so this overlay does not impose NOVA's formatting on upstream source.
