@@ -18,6 +18,7 @@ GEM_PIN = "49603a31d38a5139ff5a8937c464f7bfb4a7d6f9"
 UNSTOPPABLE_PIN = "12f51833051b9616f5788dd1c0fad83faec2ad76"
 
 GEM_ANDROID_SETTINGS_BLOB = "7f2616fbd5a7701b3a088431ce5082a7a19791fc"
+GEM_ANDROID_BUILD_BLOB = "28e3357b33f843080c82dc8fce90a03078fb7381"
 GEM_ANDROID_APP_BLOB = "a9cdd4993c30744aa640c97568f4aae9771f7daf"
 
 MODULES = (
@@ -82,11 +83,36 @@ def main() -> None:
     verify_pins()
 
     settings_path = GEM / "android/settings.gradle.kts"
+    build_path = GEM / "android/build.gradle.kts"
     app_path = GEM / "android/app/build.gradle.kts"
     settings = read_utf8(settings_path)
+    build_gradle = read_utf8(build_path)
     app = read_utf8(app_path)
     upstream_versions_path = UNSTOPPABLE / "gradle/libs.versions.toml"
     upstream_versions = read_utf8(upstream_versions_path)
+
+    # The pinned Gem host build restricts project dependency repositories to
+    # Google Maven and Maven Central. The pinned Unstoppable WalletKit modules
+    # publish their commit-pinned artifacts through JitPack. Add that upstream
+    # repository to Gem's project dependency graph (not pluginManagement).
+    jitpack_marker = "// NOVA-UNSTOPPABLE-JITPACK-REPOSITORY"
+    jitpack_repo = '        maven { url = uri("https://jitpack.io") } ' + jitpack_marker
+    if jitpack_marker in build_gradle:
+        if jitpack_repo not in build_gradle:
+            fail("NOVA JitPack marker exists but its repository declaration is missing")
+    else:
+        raw = build_path.read_bytes()
+        if git_blob_sha(raw) != GEM_ANDROID_BUILD_BLOB:
+            fail("Gem android/build.gradle.kts changed from the pinned, reviewed source blob")
+        marker = 'allprojects {\\n    repositories {\\n        google()\\n        mavenCentral()\\n    }'
+        if build_gradle.count(marker) != 1:
+            fail("Gem allprojects repository insertion point is missing or ambiguous")
+        build_gradle = build_gradle.replace(
+            marker,
+            marker.replace('\\n    }', '\\n' + jitpack_repo + '\\n    }'),
+            1,
+        )
+        write_utf8(build_path, build_gradle)
 
     # Gem is the host build and pins AGP 9.5.3. Unstoppable's included build
     # pins 9.4.1; Gradle rejects mixed AGP versions across included projects.
