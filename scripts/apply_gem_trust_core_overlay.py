@@ -316,15 +316,16 @@ def apply_bitcoin_trust_core_overlay() -> None:
         cargo_source = replace_once(
             cargo_source,
             'signer = ["dep:bech32", "dep:bitcoin", "dep:gem_encoding", "dep:gem_hash"]',
-            'signer = ["dep:bech32", "dep:bitcoin", "dep:gem_encoding", "dep:gem_hash", "dep:nova-trust-core"]',
+            'signer = ["dep:bech32", "dep:bitcoin", "dep:gem_encoding", "dep:gem_hash", "dep:nova-trust-core", "dep:zeroize"]',
             "enable Trust Core for Bitcoin signer",
         )
         cargo_source = replace_once(
             cargo_source,
             'bitcoin = { workspace = true, optional = true }\n',
             'bitcoin = { workspace = true, optional = true }\n'
-            'nova-trust-core = { path = "../../../../../packages/nova-trust-core", optional = true }\n',
-            "add Bitcoin Trust Core adapter dependency",
+            'nova-trust-core = { path = "../../../../../packages/nova-trust-core", optional = true }\n'
+            'zeroize = { workspace = true, optional = true }\n',
+            "add Bitcoin Trust Core adapter dependencies",
         )
         write_text(cargo, cargo_source)
 
