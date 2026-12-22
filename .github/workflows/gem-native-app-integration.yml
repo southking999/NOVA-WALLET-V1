@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/gem-native-app-integration.yml"
       - "scripts/apply_gem_trust_core_overlay.py"
+      - "scripts/apply_unstoppable_gem_android_overlay.py"
       - "packages/nova-trust-core/**"
       - "third_party/gem-wallet"
       - "third_party/trust-wallet-core"
