@@ -108,6 +108,8 @@ jobs:
       - name: Diagnose conflicting Android runtime dependencies
         working-directory: third_party/gem-wallet/android
         run: |
+          # DependencyInsight must resolve the merged graph without stale strict lock state.
+          rm -f app/gradle.lockfile buildscript-gradle.lockfile
           ./gradlew :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency com.google.protobuf:protobuf-java --console=plain
           ./gradlew :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency com.google.protobuf:protobuf-javalite --console=plain
           ./gradlew :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency org.bouncycastle:bcprov-jdk15on --console=plain
