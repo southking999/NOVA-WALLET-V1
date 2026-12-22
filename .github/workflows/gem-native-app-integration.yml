@@ -119,7 +119,12 @@ jobs:
       - name: Resolve and lock the integrated Android dependency graph
         working-directory: third_party/gem-wallet/android
         run: |
-          just lock
+          # Keep upstream's warning.mode=fail policy for app builds. During lock
+          # generation, request all deprecation diagnostics explicitly so the
+          # integration job exposes the exact warning source instead of hiding it
+          # behind just's --quiet redirection.
+          rm -f app/gradle.lockfile buildscript-gradle.lockfile
+          ./gradlew --warning-mode=all :app:dependencies --write-locks
           git diff --check -- app/gradle.lockfile buildscript-gradle.lockfile
           test -s app/gradle.lockfile
           test -s buildscript-gradle.lockfile
