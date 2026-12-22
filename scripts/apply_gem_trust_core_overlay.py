@@ -537,7 +537,11 @@ def apply_nova_v1_chain_profile_overlay() -> None:
             '''        assert_eq!(chains.len(), Chain::all().len());
         let ranks: Vec<i32> = chains.iter().map(|chain| AssetId::from_chain(*chain).default_rank()).collect();''',
             '''        assert_eq!(chains.len(), 7);
-        assert_eq!(filter_nova_v1_chains(Chain::all()), nova_v1_chains());
+        let mut filtered = filter_nova_v1_chains(Chain::all());
+        let mut expected = nova_v1_chains();
+        filtered.sort();
+        expected.sort();
+        assert_eq!(filtered, expected);
         let ranks: Vec<i32> = chains.iter().map(|chain| AssetId::from_chain(*chain).default_rank()).collect();''',
             "assert the seven-chain profile",
         )
