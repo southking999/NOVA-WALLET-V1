@@ -40,9 +40,20 @@ Features that are incomplete, unavailable, or not verified must remain clearly i
 
 The repository is organized as a TypeScript workspace with client applications and shared wallet-core packages. Consult each package manifest for its available scripts. Build and test status should be taken from actual CI results, not inferred from source files.
 
-## Licensing and third-party notices
+## License and third-party notices
 
-The NOVA-authored code in this repository has not yet been assigned a repository-wide open-source license. Public visibility alone does not grant blanket redistribution rights. The project owner must confirm the license before reuse or redistribution. Preserve all upstream copyright and license notices when modifying or redistributing third-party code.
+NOVA-authored source code is licensed under **GPL-3.0**. The combined NOVA application is intended to comply with GPL-3.0, including the source-code obligations for distributed binaries.
+
+Third-party source remains under its own license. The current pinned foundation includes Trust Wallet Core (Apache-2.0), Gem Wallet (GPL-3.0 at repository root) and Unstoppable Android/iOS (MIT). Preserve every upstream copyright, license and NOTICE file; individual dependencies and assets require a complete SBOM/license review before distribution.
+
+Clone the repository with its source baselines:
+
+```sh
+git clone --recurse-submodules https://github.com/southking999/NOVA-WALLET-V1.git
+git submodule update --init --recursive
+```
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [the integrated foundation plan](docs/architecture/NOVA_INTEGRATED_WALLET_FOUNDATION.md).
 
 ## Responsible disclosure
 

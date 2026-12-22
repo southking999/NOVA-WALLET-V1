@@ -13,7 +13,7 @@ import re
 import subprocess
 from pathlib import Path
 
-ANDROID_REV = "7427c0698059bab3ce67f62b36dc79dab9f544e5"
+ANDROID_REV = "12f51833051b9616f5788dd1c0fad83faec2ad76"
 IOS_REV = "9e9891264094c102394f5e1a4326771f9c517bd9"
 V1_UIDS = ["ethereum", "binance-smart-chain", "tron", "bitcoin", "solana", "stellar", "xrp"]
 

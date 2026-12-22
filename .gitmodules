@@ -4,3 +4,11 @@
 [submodule "apps/ios-native/upstream"]
 	path = apps/ios-native/upstream
 	url = https://github.com/horizontalsystems/unstoppable-wallet-ios.git
+
+[submodule "third_party/gem-wallet"]
+	path = third_party/gem-wallet
+	url = https://github.com/gemwalletcom/wallet.git
+
+[submodule "third_party/trust-wallet-core"]
+	path = third_party/trust-wallet-core
+	url = https://github.com/trustwallet/wallet-core.git

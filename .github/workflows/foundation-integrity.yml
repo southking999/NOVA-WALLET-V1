@@ -1,0 +1,53 @@
+name: NOVA integrated foundation integrity
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".gitmodules"
+      - "LICENSE"
+      - "THIRD_PARTY_NOTICES.md"
+      - "scripts/verify_integrated_foundation.py"
+      - "third_party/**"
+      - "apps/android-native/upstream"
+      - "apps/ios-native/upstream"
+      - ".github/workflows/foundation-integrity.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".gitmodules"
+      - "LICENSE"
+      - "THIRD_PARTY_NOTICES.md"
+      - "scripts/verify_integrated_foundation.py"
+      - "third_party/**"
+      - "apps/android-native/upstream"
+      - "apps/ios-native/upstream"
+      - ".github/workflows/foundation-integrity.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-foundation-integrity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-pinned-foundation:
+    name: Verify source pins, licenses and seven-chain coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout NOVA and all pinned upstream sources
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify source revisions, license files and seven-chain inventories
+        run: python scripts/verify_integrated_foundation.py
