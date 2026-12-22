@@ -31,6 +31,9 @@ MODULES = (
 
 SETTINGS_MARKER = "// NOVA-UNSTOPPABLE-COMPOSITE-BUILD"
 APP_MARKER = "// NOVA-UNSTOPPABLE-CHAIN-MODULES"
+AGP_MARKER = "# NOVA-GEM-AGP-ALIGNMENT"
+GEM_AGP_VERSION = "9.5.3"
+UNSTOPPABLE_AGP_VERSION = "9.4.1"
 
 
 def fail(message: str) -> None:
@@ -82,6 +85,25 @@ def main() -> None:
     app_path = GEM / "android/app/build.gradle.kts"
     settings = read_utf8(settings_path)
     app = read_utf8(app_path)
+    upstream_versions_path = UNSTOPPABLE / "gradle/libs.versions.toml"
+    upstream_versions = read_utf8(upstream_versions_path)
+
+    # Gem is the host build and pins AGP 9.5.3. Unstoppable's included build
+    # pins 9.4.1; Gradle rejects mixed AGP versions across included projects.
+    # Align only this exact catalog entry. KSP is deliberately untouched.
+    if AGP_MARKER in upstream_versions:
+        if 'agp = "' + GEM_AGP_VERSION + '" ' + AGP_MARKER not in upstream_versions:
+            fail("NOVA AGP alignment marker exists but the expected host AGP version is missing")
+    else:
+        expected_agp = 'agp = "' + UNSTOPPABLE_AGP_VERSION + '"'
+        if upstream_versions.count(expected_agp) != 1:
+            fail("Pinned Unstoppable AGP catalog entry changed or is ambiguous")
+        upstream_versions = upstream_versions.replace(
+            expected_agp,
+            'agp = "' + GEM_AGP_VERSION + '" ' + AGP_MARKER,
+            1,
+        )
+        write_utf8(upstream_versions_path, upstream_versions)
 
     settings_block = f'''
 {SETTINGS_MARKER}
