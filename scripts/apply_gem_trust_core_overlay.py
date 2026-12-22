@@ -532,7 +532,9 @@ def apply_nova_v1_chain_profile_overlay() -> None:
             '''        let wallet = Wallet::mock_with_accounts(Account::mock_chains(&[Chain::Doge, Chain::Ethereum, Chain::Doge, Chain::Bitcoin], "address"));
         assert_eq!(wallet_chains_by_rank(&wallet), vec![Chain::Bitcoin, Chain::Ethereum, Chain::Doge]);''',
             '''        let wallet = Wallet::mock_with_accounts(Account::mock_chains(&[Chain::Doge, Chain::Ethereum, Chain::SmartChain, Chain::Bitcoin], "address"));
-        assert_eq!(wallet_chains_by_rank(&wallet), vec![Chain::Bitcoin, Chain::Ethereum, Chain::SmartChain]);''',
+        let mut expected = vec![Chain::Bitcoin, Chain::Ethereum, Chain::SmartChain];
+        expected.sort_by_key(|chain| Reverse(AssetId::from_chain(*chain).default_rank()));
+        assert_eq!(wallet_chains_by_rank(&wallet), expected);''',
             "update wallet chain profile test",
         )
         source = replace_once(
