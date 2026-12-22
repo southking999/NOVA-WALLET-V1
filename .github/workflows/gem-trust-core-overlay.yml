@@ -9,8 +9,6 @@ on:
       - "third_party/gem-wallet"
       - "third_party/trust-wallet-core"
       - ".github/workflows/gem-trust-core-overlay.yml"
-  push:
-    branches: [feature/gem-trust-core-signer-overlay]
   workflow_dispatch:
 
 permissions:
@@ -58,7 +56,7 @@ jobs:
         run: cargo test --manifest-path third_party/gem-wallet/core/Cargo.toml -p signer
 
       - name: Test seven-chain dependent signer paths
-        run: cargo test --manifest-path third_party/gem-wallet/core/Cargo.toml -p gem_evm -p gem_tron -p gem_xrp -p gem_solana -p gem_stellar
+        run: cargo test --manifest-path third_party/gem-wallet/core/Cargo.toml -p gem_bitcoin -p gem_evm -p gem_tron -p gem_xrp -p gem_solana -p gem_stellar -p gem_zcash
 
       - name: Clippy common signer and target chain crates
-        run: cargo clippy --manifest-path third_party/gem-wallet/core/Cargo.toml -p signer -p gem_evm -p gem_tron -p gem_xrp -p gem_solana -p gem_stellar --all-targets -- -D warnings
+        run: cargo clippy --manifest-path third_party/gem-wallet/core/Cargo.toml -p signer -p gem_bitcoin -p gem_evm -p gem_tron -p gem_xrp -p gem_solana -p gem_stellar -p gem_zcash --all-targets -- -D warnings
