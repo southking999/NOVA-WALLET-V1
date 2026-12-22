@@ -59,12 +59,10 @@ def main() -> None:
             fail("Gem Packages group insertion point is missing or ambiguous")
         project = project.replace(package_group, package_group_new, 1)
 
-    product_marker = '''        {
-          "product-name": "WalletConnectorService",
+    product_marker = '''          "product-name": "WalletConnectorService",
           "build-phase": { "build-phase": "frameworks" },
         }, {'''
-    product_new = '''        {
-          "product-name": "WalletConnectorService",
+    product_new = '''          "product-name": "WalletConnectorService",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "product-name": "NOVAUnstoppableBridge",
