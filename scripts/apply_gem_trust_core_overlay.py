@@ -706,7 +706,10 @@ impl Drop for GemWalletKeySession {
         let mut handles = HashMap::with_capacity(requested.len());
         match self.inner.decrypt_mnemonic(&keystore_id, &password) {
             Ok(phrase) => {
-                let cleaned = gem_keystore::Mnemonic::clean(&phrase)?;
+                // Both the decrypted Vault phrase and its normalized copy contain
+                // the complete recovery secret. Zeroize both on every exit path.
+                let phrase = Zeroizing::new(phrase);
+                let cleaned = Zeroizing::new(gem_keystore::Mnemonic::clean(phrase.as_str())?);
                 for chain in requested {
                     let derived = derive_private_key_from_mnemonic(cleaned.as_str(), chain)?;
                     let handle = session
