@@ -147,6 +147,7 @@ def main() -> None:
         google()
         mavenCentral()
     }
+    val constraintHandler = dependencies.constraints
 '''
         if build_gradle.count(dependency_anchor) != 1:
             fail("Gem allprojects dependency-alignment insertion point is missing or ambiguous")
