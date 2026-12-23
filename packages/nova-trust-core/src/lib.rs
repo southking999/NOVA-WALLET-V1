@@ -476,4 +476,53 @@ mod tests {
                 .unwrap();
         assert_eq!(key.sign_ed25519(b"nope"), Err(CryptoError::CurveMismatch));
     }
+
+    #[test]
+    fn key_session_owns_opaque_keys_and_lock_invalidates_handles() {
+        let secret = decode_hex("afeefca74d9a325cf1d6b6911d61a65c32afa8e02bd5e78e2e4ac2910bab45f5");
+        let mut session = TrustCoreKeySession::new_unlocked();
+        let handle = session
+            .insert_derived_key(Zeroizing::new(secret), KeyCurve::Secp256k1)
+            .unwrap();
+        assert_eq!(session.key_count(), 1);
+        assert_eq!(
+            session.public_key(handle, PublicKeyEncoding::Secp256k1Compressed).unwrap().len(),
+            33
+        );
+        assert_eq!(
+            session.sign_secp256k1_recoverable(handle, &[7u8; 32]).unwrap().len(),
+            65
+        );
+
+        session.lock();
+        assert!(!session.is_unlocked());
+        assert_eq!(session.key_count(), 0);
+        assert_eq!(
+            session.sign_secp256k1_recoverable(handle, &[7u8; 32]),
+            Err(KeySessionError::Locked)
+        );
+        assert_eq!(
+            session.insert_derived_key(
+                Zeroizing::new(vec![1u8; 32]),
+                KeyCurve::Secp256k1
+            ),
+            Err(KeySessionError::Locked)
+        );
+    }
+
+    #[test]
+    fn key_handles_cannot_cross_wallet_unlock_sessions() {
+        let secret = decode_hex("afeefca74d9a325cf1d6b6911d61a65c32afa8e02bd5e78e2e4ac2910bab45f5");
+        let mut first = TrustCoreKeySession::new_unlocked();
+        let handle = first
+            .insert_derived_key(Zeroizing::new(secret.clone()), KeyCurve::Secp256k1)
+            .unwrap();
+        let second = TrustCoreKeySession::new_unlocked();
+        assert_eq!(
+            second.public_key(handle, PublicKeyEncoding::Secp256k1Compressed),
+            Err(KeySessionError::InvalidHandle)
+        );
+        assert_eq!(first.key_count(), 1);
+    }
+
 }
