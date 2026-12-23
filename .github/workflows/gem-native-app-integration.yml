@@ -152,7 +152,7 @@ jobs:
           set +e
           set -o pipefail
           ./gradlew --no-configuration-cache --write-locks :app:dependencies \
-            --configuration googleDebugRuntimeClasspath --console=plain --stacktrace 2>&1 \
+            --configuration googleDebugRuntimeClasspath --console=plain --warning-mode=all --stacktrace 2>&1 \
             | tee /tmp/nova-runtime-dependencies.txt
           status=${PIPESTATUS[0]}
           echo "NOVA_DEPENDENCY_TREE_EXIT_CODE=${status}"
@@ -170,7 +170,7 @@ jobs:
             echo "===== dependencyInsight: ${dependency} ====="
             ./gradlew --no-configuration-cache --write-locks :app:dependencyInsight \
               --configuration googleDebugRuntimeClasspath --dependency "${dependency}" \
-              --console=plain --stacktrace
+              --console=plain --warning-mode=all --stacktrace
             status=$?
             echo "NOVA_DEPENDENCY_INSIGHT_EXIT_CODE[${dependency}]=${status}"
             if [ "${status}" -ne 0 ]; then exit "${status}"; fi
