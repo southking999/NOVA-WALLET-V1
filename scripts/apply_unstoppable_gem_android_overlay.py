@@ -142,18 +142,12 @@ def main() -> None:
     }
 '''
     if dependency_marker not in build_gradle:
-        dependency_anchor = '''allprojects {
-    repositories {
-        google()
-        mavenCentral()
-    }
-    val constraintHandler = dependencies.constraints
-'''
+        dependency_anchor = "allprojects {\n    repositories {\n        google()\n        mavenCentral()\n    }"
         if build_gradle.count(dependency_anchor) != 1:
             fail("Gem allprojects dependency-alignment insertion point is missing or ambiguous")
         build_gradle = build_gradle.replace(
             dependency_anchor,
-            dependency_anchor + dependency_block,
+            dependency_anchor + "\n" + dependency_block,
             1,
         )
         write_utf8(build_path, build_gradle)
