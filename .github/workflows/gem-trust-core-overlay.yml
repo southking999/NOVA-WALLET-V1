@@ -46,6 +46,9 @@ jobs:
           test "$(git -C third_party/gem-wallet rev-parse HEAD)" = "49603a31d38a5139ff5a8937c464f7bfb4a7d6f9"
           test "$(git -C third_party/trust-wallet-core rev-parse HEAD)" = "71059267f03eaf5f4024da36aa9717857ebdadc7"
 
+      - name: Test NOVA Trust Core opaque key session
+        run: cargo test --manifest-path packages/nova-trust-core/Cargo.toml
+
       - name: Apply NOVA Trust Core signer overlay to Gem
         run: python scripts/apply_gem_trust_core_overlay.py
 
