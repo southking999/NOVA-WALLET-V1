@@ -46,7 +46,7 @@ jobs:
         run: |
           test "$(git -C third_party/gem-wallet rev-parse HEAD)" = "$GEM_COMMIT"
           test "$(git -C third_party/trust-wallet-core rev-parse HEAD)" = "$TRUST_CORE_COMMIT"
-          test "$(git -C apps/ios-native/upstream rev-parse HEAD)" = "9e9891264094c102394f5e1a4326771f9c517bd9"
+          test "$(git -C apps/android-native/upstream rev-parse HEAD)" = "12f51833051b9616f5788dd1c0fad83faec2ad76"
           test "$(git -C apps/ios-native/upstream rev-parse HEAD)" = "9e9891264094c102394f5e1a4326771f9c517bd9"
 
       - name: Set up Python
@@ -217,6 +217,7 @@ jobs:
         run: |
           test "$(git -C third_party/gem-wallet rev-parse HEAD)" = "$GEM_COMMIT"
           test "$(git -C third_party/trust-wallet-core rev-parse HEAD)" = "$TRUST_CORE_COMMIT"
+          test "$(git -C apps/ios-native/upstream rev-parse HEAD)" = "9e9891264094c102394f5e1a4326771f9c517bd9"
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
