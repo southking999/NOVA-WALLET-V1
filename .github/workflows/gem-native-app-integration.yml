@@ -111,32 +111,46 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          import re
 
           path = Path("app/build.gradle.kts")
           source = path.read_text(encoding="utf-8")
-          import re
-          
-          path = Path("app/build.gradle.kts")
-          source = path.read_text(encoding="utf-8")
           marker = "NOVA-CORE-LIBRARY-DESUGARING"
-          
+
+          compile_pattern = re.compile(r"(?m)^([ \\t]*compileOptions[ \\t]*\\{[ \\t]*\\r?\\n)")
+          dependency_pattern = re.compile(r"(?m)^([ \\t]*dependencies[ \\t]*\\{[ \\t]*\\r?\\n)")
+
           if marker not in source:
-              compile_pattern = r"(?m)^(    compileOptions \\{\\n)"
-              dependency_pattern = r"(?m)^(dependencies \\{\\n)"
-              if len(re.findall(compile_pattern, source)) != 1:
-                  raise SystemExit("Expected exactly one app compileOptions block")
-              if len(re.findall(dependency_pattern, source)) != 1:
-                  raise SystemExit("Expected exactly one app dependencies block")
-              source = re.sub(compile_pattern,
-                  r"\\1        isCoreLibraryDesugaringEnabled = true // NOVA-CORE-LIBRARY-DESUGARING\\n",
-                  source, count=1)
-              source = re.sub(dependency_pattern,
-                  r"\\1    coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.1.5\") // NOVA-CORE-LIBRARY-DESUGARING\\n",
-                  source, count=1)
+              compile_matches = list(compile_pattern.finditer(source))
+              dependency_matches = list(dependency_pattern.finditer(source))
+              if len(compile_matches) != 1:
+                  raise SystemExit(f"Expected exactly one app compileOptions block, found {len(compile_matches)}")
+              if len(dependency_matches) != 1:
+                  raise SystemExit(f"Expected exactly one app dependencies block, found {len(dependency_matches)}")
+
+              compile_match = compile_matches[0]
+              dependency_match = dependency_matches[0]
+              compile_indent = re.match(r"[ \\t]*", compile_match.group(1)).group(0) + "    "
+              dependency_indent = re.match(r"[ \\t]*", dependency_match.group(1)).group(0) + "    "
+              source = (
+                  source[:compile_match.end()]
+                  + compile_indent + "isCoreLibraryDesugaringEnabled = true // NOVA-CORE-LIBRARY-DESUGARING\\n"
+                  + source[compile_match.end():]
+              )
+              dependency_match = dependency_pattern.search(source)
+              assert dependency_match is not None
+              source = (
+                  source[:dependency_match.end()]
+                  + dependency_indent + 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5") // NOVA-CORE-LIBRARY-DESUGARING\\n'
+                  + source[dependency_match.end():]
+              )
               path.write_text(source, encoding="utf-8", newline="\\n")
-          elif ("isCoreLibraryDesugaringEnabled = true" not in source
-                or "coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.1.5\")" not in source):
+          elif (
+              "isCoreLibraryDesugaringEnabled = true" not in source
+              or 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' not in source
+          ):
               raise SystemExit("NOVA desugaring marker exists but its compile option/dependency is incomplete")
+
           print("PASS: core library desugaring is enabled for the Gem host app")
           PY
 
