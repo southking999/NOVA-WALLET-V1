@@ -269,11 +269,11 @@ jobs:
         shell: bash
         run: |
           swift package config set-mirror \
-            --original-url https://github.com/groue/GRDB.swift.git \
-            --mirror-url https://github.com/gemwalletcom/GRDB.swift.git
+            --original https://github.com/groue/GRDB.swift.git \
+            --mirror https://github.com/gemwalletcom/GRDB.swift.git
           swift package config set-mirror \
-            --original-url https://github.com/groue/GRDB.swift \
-            --mirror-url https://github.com/gemwalletcom/GRDB.swift.git
+            --original https://github.com/groue/GRDB.swift \
+            --mirror https://github.com/gemwalletcom/GRDB.swift.git
           cat "$HOME/.swiftpm/configuration/mirrors.json"
 
       - name: Resolve Gem iOS dependencies
