@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: nova-gem-trust-core-overlay-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test-gem-signer-overlay:
