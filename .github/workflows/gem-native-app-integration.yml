@@ -268,11 +268,11 @@ jobs:
         working-directory: third_party/gem-wallet/ios
         shell: bash
         run: |
-          swift package config set-mirror \\
-            --original-url https://github.com/groue/GRDB.swift.git \\
+          swift package config set-mirror \
+            --original-url https://github.com/groue/GRDB.swift.git \
             --mirror-url https://github.com/gemwalletcom/GRDB.swift.git
-          swift package config set-mirror \\
-            --original-url https://github.com/groue/GRDB.swift \\
+          swift package config set-mirror \
+            --original-url https://github.com/groue/GRDB.swift \
             --mirror-url https://github.com/gemwalletcom/GRDB.swift.git
           cat "$HOME/.swiftpm/configuration/mirrors.json"
 
