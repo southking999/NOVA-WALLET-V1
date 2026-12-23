@@ -187,8 +187,7 @@ jobs:
           # which strict dependency locking requires for the actual build.
           rm -f app/gradle.lockfile buildscript-gradle.lockfile
           ./gradlew --warning-mode=all --write-locks --continue \
-            assembleGoogleDebug testGoogleDebugUnitTest testDebugUnitTest \
-            -x :gemstone:buildCargoNdk
+            assembleGoogleDebug testGoogleDebugUnitTest testDebugUnitTest
           git diff --check -- app/gradle.lockfile buildscript-gradle.lockfile
           test -s app/gradle.lockfile
           test -s buildscript-gradle.lockfile
