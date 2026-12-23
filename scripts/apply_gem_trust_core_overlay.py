@@ -581,6 +581,282 @@ pub fn chain_row(chain: Chain) -> GemChainRow {
         fail("Gem chain_rows insertion point is missing or ambiguous")
     write_text(mod_path, mod_source)
 
+
+def apply_gemstone_key_session_overlay() -> None:
+    """Create an on-device, one-wallet-unlock Trust Core key session from Gem's Vault."""
+    cargo = GEM / "core/gemstone/Cargo.toml"
+    cargo_source = cargo.read_text(encoding="utf-8")
+    dependency_marker = "# NOVA_GEMSTONE_TRUST_CORE_KEY_SESSION"
+    dependency = 'nova-trust-core = { path = "../../../../packages/nova-trust-core" } ' + dependency_marker
+    if dependency_marker in cargo_source:
+        if dependency not in cargo_source:
+            fail("Gemstone Trust Core dependency marker has unexpected contents")
+    else:
+        cargo_source = replace_once(
+            cargo_source,
+            'gem_keystore = { path = "../crates/gem_keystore", features = ["v3"] }\n',
+            'gem_keystore = { path = "../crates/gem_keystore", features = ["v3"] }\n'
+            + dependency + '\n',
+            "add Trust Core dependency to Gemstone",
+        )
+        write_text(cargo, cargo_source)
+
+    path = GEM / "core/gemstone/src/keystore/keystore.rs"
+    source = path.read_text(encoding="utf-8")
+    if "NOVA_GEM_KEY_SESSION" not in source:
+        source = replace_once(
+            source,
+            "use primitives::hex;\nuse std::path::PathBuf;\nuse std::sync::Arc;\n",
+            "use primitives::hex;\n"
+            "use std::collections::HashMap;\n"
+            "use std::path::PathBuf;\n"
+            "use std::sync::{Arc, Mutex};\n"
+            "use nova_trust_core::{KeyCurve, PublicKeyEncoding, TrustCoreKeyHandle, TrustCoreKeySession};\n",
+            "import local Trust Core session types",
+        )
+        session_types = r'''// NOVA_GEM_KEY_SESSION
+const NOVA_V1_KEY_CHAINS: [Chain; 7] = [
+    Chain::Bitcoin,
+    Chain::Ethereum,
+    Chain::SmartChain,
+    Chain::Tron,
+    Chain::Xrp,
+    Chain::Solana,
+    Chain::Stellar,
+];
+
+fn nova_curve_for_chain(chain: Chain) -> Result<KeyCurve, GemstoneError> {
+    match chain {
+        Chain::Bitcoin | Chain::Ethereum | Chain::SmartChain | Chain::Tron | Chain::Xrp => Ok(KeyCurve::Secp256k1),
+        Chain::Solana | Chain::Stellar => Ok(KeyCurve::Ed25519),
+        _ => Err(GemstoneError::from(format!("chain {chain} is not part of the NOVA V1 key profile"))),
+    }
+}
+
+/// An on-device unlock session. Handles never cross UniFFI and private-key bytes
+/// are consumed by Trust Core as zeroizing buffers before this object is returned.
+#[derive(uniffi::Object)]
+pub struct GemWalletKeySession {
+    inner: Mutex<TrustCoreKeySession>,
+    handles: HashMap<Chain, TrustCoreKeyHandle>,
+}
+
+impl GemWalletKeySession {
+    pub(crate) fn with_key<T>(
+        &self,
+        chain: Chain,
+        operation: impl FnOnce(&TrustCoreKeySession, TrustCoreKeyHandle) -> Result<T, GemstoneError>,
+    ) -> Result<T, GemstoneError> {
+        let session = self.inner.lock().map_err(|_| GemstoneError::from("Trust Core wallet key session is unavailable"))?;
+        let handle = *self.handles.get(&chain).ok_or_else(|| GemstoneError::from(format!("no unlocked Trust Core key for {chain}")))?;
+        operation(&session, handle)
+    }
+}
+
+#[uniffi::export]
+impl GemWalletKeySession {
+    /// Clear all key objects and invalidate every handle in this unlock session.
+    pub fn lock(&self) {
+        let mut session = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        session.lock();
+    }
+
+    pub fn is_unlocked(&self) -> bool {
+        let session = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        session.is_unlocked()
+    }
+}
+
+impl Drop for GemWalletKeySession {
+    fn drop(&mut self) {
+        self.inner.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner).lock();
+    }
+}
+
+'''
+        source = replace_once(
+            source,
+            "#[derive(uniffi::Object)]\npub struct GemKeystore {\n",
+            session_types + "#[derive(uniffi::Object)]\npub struct GemKeystore {\n",
+            "add local Trust Core wallet key session type",
+        )
+        unlock_method = r'''    /// Unlock the local encrypted Vault and transfer all requested V1 derived keys
+    /// directly into Trust Core. No mnemonic or private key is returned to callers.
+    pub fn unlock_key_session(
+        &self,
+        keystore_id: String,
+        password: Vec<u8>,
+        chains: Vec<Chain>,
+    ) -> Result<Arc<GemWalletKeySession>, GemstoneError> {
+        let password = Zeroizing::new(password);
+        let mut requested = Vec::new();
+        for chain in chains {
+            if !NOVA_V1_KEY_CHAINS.contains(&chain) {
+                return Err(GemstoneError::from(format!("chain {chain} is not part of the NOVA V1 key profile")));
+            }
+            if !requested.contains(&chain) {
+                requested.push(chain);
+            }
+        }
+        if requested.is_empty() {
+            return Err(GemstoneError::from("at least one NOVA V1 chain is required to unlock a key session"));
+        }
+
+        let mut session = TrustCoreKeySession::new_unlocked();
+        let mut handles = HashMap::with_capacity(requested.len());
+        match self.inner.decrypt_mnemonic(&keystore_id, &password) {
+            Ok(phrase) => {
+                let cleaned = gem_keystore::Mnemonic::clean(&phrase)?;
+                for chain in requested {
+                    let derived = derive_private_key_from_mnemonic(cleaned.as_str(), chain)?;
+                    let handle = session
+                        .insert_derived_key(derived, nova_curve_for_chain(chain)?)
+                        .map_err(|error| GemstoneError::from(error.to_string()))?;
+                    handles.insert(chain, handle);
+                }
+            }
+            Err(KeystoreError::CorruptFile(message)) if message == "stored secret is not a mnemonic" => {
+                if requested.len() != 1 {
+                    return Err(GemstoneError::from("a single-chain private-key Vault can unlock only its selected chain"));
+                }
+                let chain = requested[0];
+                let private_key = self.inner.decrypt_private_key(&keystore_id, &password)?;
+                let handle = session
+                    .insert_derived_key(private_key, nova_curve_for_chain(chain)?)
+                    .map_err(|error| GemstoneError::from(error.to_string()))?;
+                handles.insert(chain, handle);
+            }
+            Err(error) => return Err(error.into()),
+        }
+
+        Ok(Arc::new(GemWalletKeySession {
+            inner: Mutex::new(session),
+            handles,
+        }))
+    }
+
+'''
+        source = replace_once(
+            source,
+            "    pub fn create_store(&self, import: GemImportType, password: Vec<u8>) -> Result<GemStoredWallet, GemstoneError> {\n",
+            unlock_method + "    pub fn create_store(&self, import: GemImportType, password: Vec<u8>) -> Result<GemStoredWallet, GemstoneError> {\n",
+            "add Vault-to-Trust-Core unlock and derivation flow",
+        )
+        write_text(path, source)
+    elif "unlock_key_session" not in source:
+        fail("Gemstone key-session marker exists but unlock_key_session is missing")
+
+    tests_path = GEM / "core/gemstone/src/keystore/keystore.rs"
+    test_source = tests_path.read_text(encoding="utf-8")
+    test_marker = "mod nova_trust_core_session_tests"
+    if test_marker not in test_source:
+        tests = r'''
+
+#[cfg(test)]
+mod nova_trust_core_session_tests {
+    use super::*;
+    use gem_encoding::encode_base58;
+    use primitives::testkit::ABANDON_PHRASE;
+    use primitives::testkit::temp_dir::TempDir;
+    use signer::{Ed25519KeyPair, Signer};
+
+    const PASSWORD: &[u8] = b"nova-fixed-vector-password";
+    const DIGEST: [u8; 32] = [7u8; 32];
+    const MESSAGE: &[u8] = b"NOVA V1 local key-session fixed mnemonic vector";
+
+    fn all_v1_chains() -> Vec<Chain> {
+        NOVA_V1_KEY_CHAINS.to_vec()
+    }
+
+    #[test]
+    fn fixed_mnemonic_derives_seven_v1_addresses_and_signatures_inside_trust_core() {
+        let dir = TempDir::new().unwrap();
+        let keystore = GemKeystore::new(dir.path().to_string_lossy().to_string()).unwrap();
+        let words = ABANDON_PHRASE.split_whitespace().map(ToString::to_string).collect();
+        let stored = keystore
+            .create_store(GemImportType::MulticoinPhrase { words, chains: all_v1_chains() }, PASSWORD.to_vec())
+            .unwrap();
+
+        let session = keystore.unlock_key_session(stored.keystore_id, PASSWORD.to_vec(), all_v1_chains()).unwrap();
+        assert!(session.is_unlocked());
+
+        let expected_addresses = [
+            (Chain::Bitcoin, "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"),
+            (Chain::Ethereum, "0x9858EfFD232B4033E47d90003D41EC34EcaEda94"),
+            (Chain::SmartChain, "0x9858EfFD232B4033E47d90003D41EC34EcaEda94"),
+            (Chain::Tron, "TUEZSdKsoDHQMeZwihtdoBiN46zxhGWYdH"),
+            (Chain::Xrp, "rHsMGQEkVNJmpGWs8XUBoTBiAAbwxZN5v3"),
+            (Chain::Solana, "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"),
+            (Chain::Stellar, "GB3JDWCQJCWMJ3IILWIGDTQJJC5567PGVEVXSCVPEQOTDN64VJBDQBYX"),
+        ];
+
+        for (chain, expected_address) in expected_addresses {
+            session.with_key(chain, |trust, handle| {
+                let derived = derive_private_key_from_mnemonic(ABANDON_PHRASE, chain)?;
+                let account = derive_account_from_private_key(&derived, chain)?;
+                assert_eq!(account.address, expected_address, "fixed {chain} derivation vector");
+
+                match nova_curve_for_chain(chain)? {
+                    KeyCurve::Secp256k1 => {
+                        let public_key = trust.public_key(handle, PublicKeyEncoding::Secp256k1Uncompressed)
+                            .map_err(|error| GemstoneError::from(error.to_string()))?;
+                        assert_eq!(public_key.len(), 65, "{chain} public key length");
+                        let expected_signature = Signer::sign_ethereum_digest(&DIGEST, derived.as_slice())?;
+                        let signature = trust.sign_ethereum_digest(handle, &DIGEST)
+                            .map_err(|error| GemstoneError::from(error.to_string()))?;
+                        assert_eq!(signature.as_slice(), expected_signature.as_slice(), "{chain} fixed secp256k1 signature vector");
+                        let recovered = Signer::recover_ethereum_address(&DIGEST, &signature)?;
+                        let evm_account = derive_account_from_private_key(&derived, Chain::Ethereum)?;
+                        assert_eq!(recovered, evm_account.address, "{chain} recovered signer identity");
+                    }
+                    KeyCurve::Ed25519 => {
+                        let public_key = trust.public_key(handle, PublicKeyEncoding::Ed25519)
+                            .map_err(|error| GemstoneError::from(error.to_string()))?;
+                        assert_eq!(public_key.len(), 32, "{chain} public key length");
+                        let expected_key = Ed25519KeyPair::from_private_key(derived.as_slice())?;
+                        assert_eq!(public_key.as_slice(), expected_key.public_key_bytes.as_slice());
+                        let expected_signature = expected_key.sign(MESSAGE);
+                        let signature = trust.sign_ed25519(handle, MESSAGE)
+                            .map_err(|error| GemstoneError::from(error.to_string()))?;
+                        assert_eq!(signature.as_slice(), expected_signature.as_slice(), "{chain} fixed Ed25519 signature vector");
+                        assert_eq!(signature.len(), 64);
+                    }
+                    KeyCurve::Schnorr => unreachable!("the NOVA V1 chain profile does not use Schnorr keys"),
+                }
+                Ok(())
+            }).unwrap();
+        }
+
+        session.lock();
+        assert!(!session.is_unlocked());
+        assert!(session.with_key(Chain::Ethereum, |trust, handle| {
+            trust.public_key(handle, PublicKeyEncoding::Secp256k1Uncompressed)
+                .map_err(|error| GemstoneError::from(error.to_string()))
+                .map(|_| ())
+        }).is_err(), "wallet lock invalidates old session handles");
+    }
+
+    #[test]
+    fn vault_unlock_rejects_an_empty_or_non_v1_chain_selection() {
+        let dir = TempDir::new().unwrap();
+        let keystore = GemKeystore::new(dir.path().to_string_lossy().to_string()).unwrap();
+        let words = ABANDON_PHRASE.split_whitespace().map(ToString::to_string).collect();
+        let stored = keystore
+            .create_store(GemImportType::MulticoinPhrase { words, chains: vec![Chain::Ethereum] }, PASSWORD.to_vec())
+            .unwrap();
+
+        assert!(keystore.unlock_key_session(stored.keystore_id.clone(), PASSWORD.to_vec(), vec![]).is_err());
+        assert!(keystore.unlock_key_session(stored.keystore_id, PASSWORD.to_vec(), vec![Chain::Dogе]).is_err());
+    }
+}
+'''
+        # Replace a visually confusable character before writing the generated source.
+        tests = tests.replace("Chain::Dogе", "Chain::Doge")
+        test_source += tests
+        write_text(tests_path, test_source)
+
+
+
 def main() -> None:
     verify_pins()
     cargo_path = GEM / "core/crates/signer/Cargo.toml"
