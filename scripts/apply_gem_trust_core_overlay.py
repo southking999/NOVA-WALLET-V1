@@ -755,7 +755,6 @@ impl Drop for GemWalletKeySession {
 #[cfg(test)]
 mod nova_trust_core_session_tests {
     use super::*;
-    use gem_encoding::encode_base58;
     use primitives::testkit::ABANDON_PHRASE;
     use primitives::testkit::temp_dir::TempDir;
     use signer::{Ed25519KeyPair, Signer};
@@ -894,6 +893,7 @@ def main() -> None:
             fail(f"Gem Bitcoin Cargo manifest already has local changes: {bitcoin_cargo_path.relative_to(GEM)}")
     apply_bitcoin_trust_core_overlay()
     apply_nova_v1_chain_profile_overlay()
+    apply_gemstone_key_session_overlay()
 
     # Respect Gem's own rustfmt configuration (max width and style options)
     # so this overlay does not impose NOVA's formatting on upstream source.
