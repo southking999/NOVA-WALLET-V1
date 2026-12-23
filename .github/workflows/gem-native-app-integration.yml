@@ -130,11 +130,11 @@ jobs:
               di = dependency_indexes[0]
               compile_indent = lines[ci][:len(lines[ci]) - len(lines[ci].lstrip())] + "    "
               dependency_indent = lines[di][:len(lines[di]) - len(lines[di].lstrip())] + "    "
-              lines.insert(ci + 1, compile_indent + "isCoreLibraryDesugaringEnabled = true // NOVA-CORE-LIBRARY-DESUGARING\\n")
+              lines.insert(ci + 1, compile_indent + "isCoreLibraryDesugaringEnabled = true // NOVA-CORE-LIBRARY-DESUGARING\n")
               if di > ci:
                   di += 1
-              lines.insert(di + 1, dependency_indent + 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5") // NOVA-CORE-LIBRARY-DESUGARING\\n')
-              path.write_text("".join(lines), encoding="utf-8", newline="\\n")
+              lines.insert(di + 1, dependency_indent + 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5") // NOVA-CORE-LIBRARY-DESUGARING\n')
+              path.write_text("".join(lines), encoding="utf-8", newline="\n")
           elif (
               "isCoreLibraryDesugaringEnabled = true" not in source
               or 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' not in source
