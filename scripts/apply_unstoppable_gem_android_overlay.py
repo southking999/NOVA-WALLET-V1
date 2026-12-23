@@ -134,6 +134,10 @@ def main() -> None:
                 when (moduleName) {
                     "bcprov-jdk15on", "bcprov-jdk15to18" ->
                         useTarget("org.bouncycastle:bcprov-jdk18on:1.87")
+                    "bcutil-jdk15on" ->
+                        useTarget("org.bouncycastle:bcutil-jdk18on:1.87")
+                    "bcpkix-jdk15on" ->
+                        useTarget("org.bouncycastle:bcpkix-jdk18on:1.87")
                     "bcprov-jdk18on", "bcutil-jdk18on", "bcpkix-jdk18on" ->
                         useVersion("1.87")
                 }
