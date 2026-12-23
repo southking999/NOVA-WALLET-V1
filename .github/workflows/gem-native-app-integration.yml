@@ -149,12 +149,32 @@ jobs:
         run: |
           # DependencyInsight must resolve the merged graph without stale strict lock state.
           rm -f app/gradle.lockfile buildscript-gradle.lockfile
-          ./gradlew --no-configuration-cache --write-locks :app:dependencies --configuration googleDebugRuntimeClasspath --console=plain >/tmp/nova-runtime-dependencies.txt
-          ./gradlew --no-configuration-cache --write-locks :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency com.google.protobuf:protobuf-java --console=plain
-          ./gradlew --no-configuration-cache --write-locks :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency com.google.protobuf:protobuf-javalite --console=plain
-          ./gradlew --no-configuration-cache --write-locks :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency org.bouncycastle:bcprov-jdk15on --console=plain
-          ./gradlew --no-configuration-cache --write-locks :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency org.bouncycastle:bcprov-jdk15to18 --console=plain
-          ./gradlew --no-configuration-cache --write-locks :app:dependencyInsight --configuration googleDebugRuntimeClasspath --dependency org.bouncycastle:bcprov-jdk18on --console=plain
+          set +e
+          set -o pipefail
+          ./gradlew --no-configuration-cache --write-locks :app:dependencies \
+            --configuration googleDebugRuntimeClasspath --console=plain --stacktrace 2>&1 \
+            | tee /tmp/nova-runtime-dependencies.txt
+          status=${PIPESTATUS[0]}
+          echo "NOVA_DEPENDENCY_TREE_EXIT_CODE=${status}"
+          if [ "${status}" -ne 0 ]; then
+            echo "===== Captured dependency report (including failure context) ====="
+            cat /tmp/nova-runtime-dependencies.txt
+            exit "${status}"
+          fi
+          for dependency in \
+            com.google.protobuf:protobuf-java \
+            com.google.protobuf:protobuf-javalite \
+            org.bouncycastle:bcprov-jdk15on \
+            org.bouncycastle:bcprov-jdk15to18 \
+            org.bouncycastle:bcprov-jdk18on; do
+            echo "===== dependencyInsight: ${dependency} ====="
+            ./gradlew --no-configuration-cache --write-locks :app:dependencyInsight \
+              --configuration googleDebugRuntimeClasspath --dependency "${dependency}" \
+              --console=plain --stacktrace
+            status=$?
+            echo "NOVA_DEPENDENCY_INSIGHT_EXIT_CODE[${dependency}]=${status}"
+            if [ "${status}" -ne 0 ]; then exit "${status}"; fi
+          done
 
       - name: Build Gem app and generate complete variant lock state
         working-directory: third_party/gem-wallet/android
