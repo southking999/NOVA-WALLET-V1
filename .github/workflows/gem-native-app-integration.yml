@@ -111,40 +111,30 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
-          import re
 
           path = Path("app/build.gradle.kts")
           source = path.read_text(encoding="utf-8")
           marker = "NOVA-CORE-LIBRARY-DESUGARING"
+          lines = source.splitlines(keepends=True)
 
-          compile_pattern = re.compile(r"(?m)^([ \\t]*compileOptions[ \\t]*\\{[ \\t]*\\r?\\n)")
-          dependency_pattern = re.compile(r"(?m)^([ \\t]*dependencies[ \\t]*\\{[ \\t]*\\r?\\n)")
+          compile_indexes = [i for i, line in enumerate(lines) if line.strip() == "compileOptions {"]
+          dependency_indexes = [i for i, line in enumerate(lines) if line.strip() == "dependencies {"]
 
           if marker not in source:
-              compile_matches = list(compile_pattern.finditer(source))
-              dependency_matches = list(dependency_pattern.finditer(source))
-              if len(compile_matches) != 1:
-                  raise SystemExit(f"Expected exactly one app compileOptions block, found {len(compile_matches)}")
-              if len(dependency_matches) != 1:
-                  raise SystemExit(f"Expected exactly one app dependencies block, found {len(dependency_matches)}")
+              if len(compile_indexes) != 1:
+                  raise SystemExit(f"Expected exactly one app compileOptions block, found {len(compile_indexes)}")
+              if len(dependency_indexes) != 1:
+                  raise SystemExit(f"Expected exactly one app dependencies block, found {len(dependency_indexes)}")
 
-              compile_match = compile_matches[0]
-              dependency_match = dependency_matches[0]
-              compile_indent = re.match(r"[ \\t]*", compile_match.group(1)).group(0) + "    "
-              dependency_indent = re.match(r"[ \\t]*", dependency_match.group(1)).group(0) + "    "
-              source = (
-                  source[:compile_match.end()]
-                  + compile_indent + "isCoreLibraryDesugaringEnabled = true // NOVA-CORE-LIBRARY-DESUGARING\\n"
-                  + source[compile_match.end():]
-              )
-              dependency_match = dependency_pattern.search(source)
-              assert dependency_match is not None
-              source = (
-                  source[:dependency_match.end()]
-                  + dependency_indent + 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5") // NOVA-CORE-LIBRARY-DESUGARING\\n'
-                  + source[dependency_match.end():]
-              )
-              path.write_text(source, encoding="utf-8", newline="\\n")
+              ci = compile_indexes[0]
+              di = dependency_indexes[0]
+              compile_indent = lines[ci][:len(lines[ci]) - len(lines[ci].lstrip())] + "    "
+              dependency_indent = lines[di][:len(lines[di]) - len(lines[di].lstrip())] + "    "
+              lines.insert(ci + 1, compile_indent + "isCoreLibraryDesugaringEnabled = true // NOVA-CORE-LIBRARY-DESUGARING\\n")
+              if di > ci:
+                  di += 1
+              lines.insert(di + 1, dependency_indent + 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5") // NOVA-CORE-LIBRARY-DESUGARING\\n')
+              path.write_text("".join(lines), encoding="utf-8", newline="\\n")
           elif (
               "isCoreLibraryDesugaringEnabled = true" not in source
               or 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' not in source
