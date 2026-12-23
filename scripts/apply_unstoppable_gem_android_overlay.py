@@ -114,6 +114,51 @@ def main() -> None:
         )
         write_utf8(build_path, build_gradle)
 
+    # Resolve overlapping upstream protobuf and Bouncy Castle artifacts in the
+    # single Android runtime graph. These substitutions are intentionally applied
+    # before app compilation; CI must compile all six WalletKit modules and the
+    # Gem app against the selected APIs before this alignment can be accepted.
+    dependency_marker = "// NOVA-ANDROID-CRYPTO-DEPENDENCY-ALIGNMENT"
+    dependency_block = '''    // NOVA-ANDROID-CRYPTO-DEPENDENCY-ALIGNMENT
+    configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            val groupName = requested.group
+            val moduleName = requested.name
+            if (groupName == "com.google.protobuf") {
+                when (moduleName) {
+                    "protobuf-java" -> useVersion("4.33.5")
+                    "protobuf-javalite" -> useTarget("com.google.protobuf:protobuf-java:4.33.5")
+                }
+            }
+            if (groupName == "org.bouncycastle") {
+                when (moduleName) {
+                    "bcprov-jdk15on", "bcprov-jdk15to18" ->
+                        useTarget("org.bouncycastle:bcprov-jdk18on:1.87")
+                    "bcprov-jdk18on", "bcutil-jdk18on", "bcpkix-jdk18on" ->
+                        useVersion("1.87")
+                }
+            }
+        }
+    }
+'''
+    if dependency_marker not in build_gradle:
+        dependency_anchor = '''allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+'''
+        if build_gradle.count(dependency_anchor) != 1:
+            fail("Gem allprojects dependency-alignment insertion point is missing or ambiguous")
+        build_gradle = build_gradle.replace(
+            dependency_anchor,
+            dependency_anchor + dependency_block,
+            1,
+        )
+        write_utf8(build_path, build_gradle)
+    elif dependency_block.strip() not in build_gradle:
+        fail("NOVA crypto dependency-alignment marker exists with unexpected contents")
+
     # Gem is the host build and pins AGP 9.5.3. Unstoppable's included build
     # pins 9.4.1; Gradle rejects mixed AGP versions across included projects.
     # Align only this exact catalog entry. KSP is deliberately untouched.
