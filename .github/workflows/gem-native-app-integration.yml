@@ -4,9 +4,11 @@ on:
   pull_request:
     branches: [main, feature/trust-core-rust-crypto-adapter]
     paths:
+      - ".gitmodules"
       - ".github/workflows/gem-native-app-integration.yml"
       - "scripts/apply_gem_trust_core_overlay.py"
       - "scripts/apply_unstoppable_gem_android_overlay.py"
+      - "scripts/apply_unstoppable_gem_ios_overlay.py"
       - "packages/nova-trust-core/**"
       - "third_party/gem-wallet"
       - "third_party/trust-wallet-core"
@@ -44,6 +46,7 @@ jobs:
         run: |
           test "$(git -C third_party/gem-wallet rev-parse HEAD)" = "$GEM_COMMIT"
           test "$(git -C third_party/trust-wallet-core rev-parse HEAD)" = "$TRUST_CORE_COMMIT"
+          test "$(git -C apps/ios-native/upstream rev-parse HEAD)" = "9e9891264094c102394f5e1a4326771f9c517bd9"
           test "$(git -C apps/ios-native/upstream rev-parse HEAD)" = "9e9891264094c102394f5e1a4326771f9c517bd9"
 
       - name: Set up Python
