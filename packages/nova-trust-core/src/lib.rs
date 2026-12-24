@@ -595,3 +595,58 @@ impl nova_signing_api::SigningSession for TrustCoreKeySession {
         TrustCoreKeySession::is_unlocked(self)
     }
 }
+
+
+#[cfg(test)]
+mod shared_signing_adapter_tests {
+    use super::*;
+    use nova_signing_api::{PublicKeyEncoding as SharedEncoding, SigningKeyHandle, SigningOperation, SigningSession};
+
+    #[test]
+    fn shared_api_signs_only_through_session_scoped_handles() {
+        let secret = (1u8..=32).collect::<Vec<_>>();
+        let mut session = TrustCoreKeySession::new_unlocked();
+        let trust_handle = session
+            .insert_derived_key(Zeroizing::new(secret), KeyCurve::Secp256k1)
+            .unwrap();
+        let handle = trust_handle.as_signing_handle();
+
+        let public_key = SigningSession::public_key(
+            &session,
+            handle,
+            SharedEncoding::Secp256k1Compressed,
+        ).unwrap();
+        assert_eq!(public_key.len(), 33);
+
+        let signature = SigningSession::sign(
+            &session,
+            handle,
+            SigningOperation::Secp256k1Recoverable,
+            &[9u8; 32],
+        ).unwrap();
+        assert_eq!(signature.len(), 65);
+        assert!(session.is_unlocked());
+
+        session.lock();
+        assert_eq!(
+            SigningSession::sign(&session, handle, SigningOperation::Secp256k1Recoverable, &[9u8; 32]),
+            Err(nova_signing_api::SigningError::Locked)
+        );
+    }
+
+    #[test]
+    fn shared_api_rejects_a_handle_from_another_session() {
+        let secret = (1u8..=32).collect::<Vec<_>>();
+        let mut first = TrustCoreKeySession::new_unlocked();
+        let handle = first
+            .insert_derived_key(Zeroizing::new(secret), KeyCurve::Secp256k1)
+            .unwrap()
+            .as_signing_handle();
+        let second = TrustCoreKeySession::new_unlocked();
+
+        assert_eq!(
+            SigningSession::public_key(&second, SigningKeyHandle::new(handle.session_id(), handle.key_id()), SharedEncoding::Secp256k1Compressed),
+            Err(nova_signing_api::SigningError::InvalidHandle)
+        );
+    }
+}
