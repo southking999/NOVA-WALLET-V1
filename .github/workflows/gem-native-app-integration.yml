@@ -9,7 +9,7 @@ on:
       - "scripts/apply_gem_trust_core_overlay.py"
       - "scripts/apply_unstoppable_gem_android_overlay.py"
       - "scripts/apply_unstoppable_gem_ios_overlay.py"
-      - "packages/nova-trust-core/**"
+      - "packages/nova-trust-core/**"\n      - "packages/nova-signing-api/**"
       - "third_party/gem-wallet"
       - "third_party/trust-wallet-core"
   workflow_dispatch:
@@ -20,7 +20,7 @@ permissions:
 concurrency:
   group: nova-gem-native-${{ github.ref }}
   # A newer commit supersedes stale native builds queued for scarce macOS runners.
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
