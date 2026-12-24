@@ -222,6 +222,13 @@ impl fmt::Debug for TrustCoreKeyHandle {
     }
 }
 
+impl TrustCoreKeyHandle {
+    /// Convert to the chain-neutral routing token. No key material is exposed.
+    pub fn as_signing_handle(self) -> nova_signing_api::SigningKeyHandle {
+        nova_signing_api::SigningKeyHandle::new(self.session_id, self.key_id)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KeySessionError {
     Locked,
@@ -525,4 +532,66 @@ mod tests {
         assert_eq!(first.key_count(), 1);
     }
 
+}
+
+
+fn shared_signing_error(error: KeySessionError) -> nova_signing_api::SigningError {
+    match error {
+        KeySessionError::Locked => nova_signing_api::SigningError::Locked,
+        KeySessionError::InvalidHandle => nova_signing_api::SigningError::InvalidHandle,
+        KeySessionError::Exhausted | KeySessionError::Crypto(_) => nova_signing_api::SigningError::Failed,
+    }
+}
+
+/// Trust Core's concrete implementation of NOVA's chain-neutral session API.
+/// This adapter accepts opaque handles only; raw secret bytes never cross it.
+impl nova_signing_api::SigningSession for TrustCoreKeySession {
+    fn public_key(
+        &self,
+        handle: nova_signing_api::SigningKeyHandle,
+        encoding: nova_signing_api::PublicKeyEncoding,
+    ) -> Result<Vec<u8>, nova_signing_api::SigningError> {
+        let handle = TrustCoreKeyHandle {
+            session_id: handle.session_id(),
+            key_id: handle.key_id(),
+        };
+        let encoding = match encoding {
+            nova_signing_api::PublicKeyEncoding::Secp256k1Compressed => PublicKeyEncoding::Secp256k1Compressed,
+            nova_signing_api::PublicKeyEncoding::Secp256k1Uncompressed => PublicKeyEncoding::Secp256k1Uncompressed,
+            nova_signing_api::PublicKeyEncoding::Ed25519 => PublicKeyEncoding::Ed25519,
+            nova_signing_api::PublicKeyEncoding::Schnorr => PublicKeyEncoding::Schnorr,
+        };
+        TrustCoreKeySession::public_key(self, handle, encoding).map_err(shared_signing_error)
+    }
+
+    fn sign(
+        &self,
+        handle: nova_signing_api::SigningKeyHandle,
+        operation: nova_signing_api::SigningOperation,
+        payload: &[u8],
+    ) -> Result<Vec<u8>, nova_signing_api::SigningError> {
+        let handle = TrustCoreKeyHandle {
+            session_id: handle.session_id(),
+            key_id: handle.key_id(),
+        };
+        let result = match operation {
+            nova_signing_api::SigningOperation::Secp256k1Recoverable =>
+                TrustCoreKeySession::sign_secp256k1_recoverable(self, handle, payload).map(|v| v.to_vec()),
+            nova_signing_api::SigningOperation::EthereumRecoverable =>
+                TrustCoreKeySession::sign_ethereum_digest(self, handle, payload).map(|v| v.to_vec()),
+            nova_signing_api::SigningOperation::Ed25519 =>
+                TrustCoreKeySession::sign_ed25519(self, handle, payload),
+            nova_signing_api::SigningOperation::Schnorr =>
+                TrustCoreKeySession::sign_schnorr_digest(self, handle, payload),
+            nova_signing_api::SigningOperation::BitcoinEcdsaCompact =>
+                self.key(handle)
+                    .and_then(|key| key.sign_bitcoin_digest_rs(payload).map_err(KeySessionError::from))
+                    .map(|v| v.to_vec()),
+        };
+        result.map_err(shared_signing_error)
+    }
+
+    fn is_unlocked(&self) -> bool {
+        TrustCoreKeySession::is_unlocked(self)
+    }
 }
