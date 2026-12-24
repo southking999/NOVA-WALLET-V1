@@ -92,3 +92,23 @@ pub trait SigningSession {
 
     fn is_unlocked(&self) -> bool;
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn handles_are_opaque_in_debug_but_retain_routing_identity() {
+        let handle = SigningKeyHandle::new(41, 7);
+        assert_eq!(handle.session_id(), 41);
+        assert_eq!(handle.key_id(), 7);
+        assert_eq!(format!("{handle:?}"), "SigningKeyHandle([REDACTED])");
+    }
+
+    #[test]
+    fn operation_and_encoding_contracts_are_explicit() {
+        assert_ne!(SigningOperation::Secp256k1Recoverable, SigningOperation::EthereumRecoverable);
+        assert_ne!(PublicKeyEncoding::Secp256k1Compressed, PublicKeyEncoding::Ed25519);
+    }
+}
