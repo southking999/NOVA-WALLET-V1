@@ -207,6 +207,183 @@ impl TrustCorePrivateKey {
     }
 }
 
+
+/// An opaque, session-scoped reference to a Trust Core key object.
+/// It contains no key material and cannot be used outside the session that issued it.
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+pub struct TrustCoreKeyHandle {
+    session_id: u64,
+    key_id: u64,
+}
+
+impl fmt::Debug for TrustCoreKeyHandle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("TrustCoreKeyHandle([REDACTED])")
+    }
+}
+
+impl TrustCoreKeyHandle {
+    /// Convert to the chain-neutral routing token. No key material is exposed.
+    pub fn as_signing_handle(self) -> nova_signing_api::SigningKeyHandle {
+        nova_signing_api::SigningKeyHandle::new(self.session_id, self.key_id)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum KeySessionError {
+    Locked,
+    InvalidHandle,
+    Exhausted,
+    Crypto(CryptoError),
+}
+
+impl fmt::Display for KeySessionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Locked => f.write_str("Trust Core key session is locked"),
+            Self::InvalidHandle => f.write_str("Trust Core key handle is invalid or expired"),
+            Self::Exhausted => f.write_str("Trust Core key session handle space is exhausted"),
+            Self::Crypto(error) => write!(f, "Trust Core key operation failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for KeySessionError {}
+
+impl From<CryptoError> for KeySessionError {
+    fn from(value: CryptoError) -> Self {
+        Self::Crypto(value)
+    }
+}
+
+static NEXT_SESSION_ID: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(1);
+
+/// Owns all unlocked Trust Core private-key objects for one wallet-unlock session.
+///
+/// Keys are inserted as short-lived zeroizing buffers and retained only as
+/// non-exportable Trust Core objects. Calling lock() drops every object; handles
+/// from this session are then invalid and cannot be replayed in another session.
+pub struct TrustCoreKeySession {
+    session_id: u64,
+    next_key_id: u64,
+    unlocked: bool,
+    keys: std::collections::HashMap<u64, TrustCorePrivateKey>,
+}
+
+impl TrustCoreKeySession {
+    /// Create a fresh unlocked session after the local vault has been unlocked.
+    /// This constructor does not decrypt a vault or derive a mnemonic.
+    pub fn new_unlocked() -> Self {
+        let session_id = NEXT_SESSION_ID
+            .fetch_update(
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+                |current| current.checked_add(1),
+            )
+            .expect("Trust Core session identifier space exhausted");
+        Self {
+            session_id,
+            next_key_id: 1,
+            unlocked: true,
+            keys: std::collections::HashMap::new(),
+        }
+    }
+
+    /// Move a derived secret into Trust Core and return a session-bound handle.
+    /// Callers must supply a zeroizing buffer and must not retain another copy.
+    pub fn insert_derived_key(
+        &mut self,
+        secret: Zeroizing<Vec<u8>>,
+        curve: KeyCurve,
+    ) -> Result<TrustCoreKeyHandle, KeySessionError> {
+        if !self.unlocked {
+            return Err(KeySessionError::Locked);
+        }
+        let key_id = self.next_key_id;
+        self.next_key_id = self
+            .next_key_id
+            .checked_add(1)
+            .ok_or(KeySessionError::Exhausted)?;
+        let key = TrustCorePrivateKey::from_zeroizing_secret(secret, curve)?;
+        self.keys.insert(key_id, key);
+        Ok(TrustCoreKeyHandle {
+            session_id: self.session_id,
+            key_id,
+        })
+    }
+
+    fn key(&self, handle: TrustCoreKeyHandle) -> Result<&TrustCorePrivateKey, KeySessionError> {
+        if !self.unlocked {
+            return Err(KeySessionError::Locked);
+        }
+        if handle.session_id != self.session_id {
+            return Err(KeySessionError::InvalidHandle);
+        }
+        self.keys.get(&handle.key_id).ok_or(KeySessionError::InvalidHandle)
+    }
+
+    pub fn public_key(
+        &self,
+        handle: TrustCoreKeyHandle,
+        encoding: PublicKeyEncoding,
+    ) -> Result<Vec<u8>, KeySessionError> {
+        Ok(self.key(handle)?.public_key(encoding)?)
+    }
+
+    pub fn sign_secp256k1_recoverable(
+        &self,
+        handle: TrustCoreKeyHandle,
+        digest: &[u8],
+    ) -> Result<[u8; 65], KeySessionError> {
+        Ok(self.key(handle)?.sign_secp256k1_recoverable(digest)?)
+    }
+
+    pub fn sign_ethereum_digest(
+        &self,
+        handle: TrustCoreKeyHandle,
+        digest: &[u8],
+    ) -> Result<[u8; 65], KeySessionError> {
+        Ok(self.key(handle)?.sign_ethereum_digest(digest)?)
+    }
+
+    pub fn sign_ed25519(
+        &self,
+        handle: TrustCoreKeyHandle,
+        message: &[u8],
+    ) -> Result<Vec<u8>, KeySessionError> {
+        Ok(self.key(handle)?.sign_ed25519(message)?)
+    }
+
+    pub fn sign_schnorr_digest(
+        &self,
+        handle: TrustCoreKeyHandle,
+        digest: &[u8],
+    ) -> Result<Vec<u8>, KeySessionError> {
+        Ok(self.key(handle)?.sign_schnorr_digest(digest)?)
+    }
+
+    /// Explicitly discard all unlocked key objects. The session cannot be reopened.
+    pub fn lock(&mut self) {
+        self.keys.clear();
+        self.unlocked = false;
+    }
+
+    pub fn is_unlocked(&self) -> bool {
+        self.unlocked
+    }
+
+    pub fn key_count(&self) -> usize {
+        self.keys.len()
+    }
+}
+
+impl Drop for TrustCoreKeySession {
+    fn drop(&mut self) {
+        self.lock();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -305,5 +482,171 @@ mod tests {
             TrustCorePrivateKey::from_zeroizing_secret(Zeroizing::new(secret), KeyCurve::Secp256k1)
                 .unwrap();
         assert_eq!(key.sign_ed25519(b"nope"), Err(CryptoError::CurveMismatch));
+    }
+
+    #[test]
+    fn key_session_owns_opaque_keys_and_lock_invalidates_handles() {
+        let secret = decode_hex("afeefca74d9a325cf1d6b6911d61a65c32afa8e02bd5e78e2e4ac2910bab45f5");
+        let mut session = TrustCoreKeySession::new_unlocked();
+        let handle = session
+            .insert_derived_key(Zeroizing::new(secret), KeyCurve::Secp256k1)
+            .unwrap();
+        assert_eq!(session.key_count(), 1);
+        assert_eq!(
+            session.public_key(handle, PublicKeyEncoding::Secp256k1Compressed).unwrap().len(),
+            33
+        );
+        assert_eq!(
+            session.sign_secp256k1_recoverable(handle, &[7u8; 32]).unwrap().len(),
+            65
+        );
+
+        session.lock();
+        assert!(!session.is_unlocked());
+        assert_eq!(session.key_count(), 0);
+        assert_eq!(
+            session.sign_secp256k1_recoverable(handle, &[7u8; 32]),
+            Err(KeySessionError::Locked)
+        );
+        assert_eq!(
+            session.insert_derived_key(
+                Zeroizing::new(vec![1u8; 32]),
+                KeyCurve::Secp256k1
+            ),
+            Err(KeySessionError::Locked)
+        );
+    }
+
+    #[test]
+    fn key_handles_cannot_cross_wallet_unlock_sessions() {
+        let secret = decode_hex("afeefca74d9a325cf1d6b6911d61a65c32afa8e02bd5e78e2e4ac2910bab45f5");
+        let mut first = TrustCoreKeySession::new_unlocked();
+        let handle = first
+            .insert_derived_key(Zeroizing::new(secret.clone()), KeyCurve::Secp256k1)
+            .unwrap();
+        let second = TrustCoreKeySession::new_unlocked();
+        assert_eq!(
+            second.public_key(handle, PublicKeyEncoding::Secp256k1Compressed),
+            Err(KeySessionError::InvalidHandle)
+        );
+        assert_eq!(first.key_count(), 1);
+    }
+
+}
+
+
+fn shared_signing_error(error: KeySessionError) -> nova_signing_api::SigningError {
+    match error {
+        KeySessionError::Locked => nova_signing_api::SigningError::Locked,
+        KeySessionError::InvalidHandle => nova_signing_api::SigningError::InvalidHandle,
+        KeySessionError::Exhausted | KeySessionError::Crypto(_) => nova_signing_api::SigningError::Failed,
+    }
+}
+
+/// Trust Core's concrete implementation of NOVA's chain-neutral session API.
+/// This adapter accepts opaque handles only; raw secret bytes never cross it.
+impl nova_signing_api::SigningSession for TrustCoreKeySession {
+    fn public_key(
+        &self,
+        handle: nova_signing_api::SigningKeyHandle,
+        encoding: nova_signing_api::PublicKeyEncoding,
+    ) -> Result<Vec<u8>, nova_signing_api::SigningError> {
+        let handle = TrustCoreKeyHandle {
+            session_id: handle.session_id(),
+            key_id: handle.key_id(),
+        };
+        let encoding = match encoding {
+            nova_signing_api::PublicKeyEncoding::Secp256k1Compressed => PublicKeyEncoding::Secp256k1Compressed,
+            nova_signing_api::PublicKeyEncoding::Secp256k1Uncompressed => PublicKeyEncoding::Secp256k1Uncompressed,
+            nova_signing_api::PublicKeyEncoding::Ed25519 => PublicKeyEncoding::Ed25519,
+            nova_signing_api::PublicKeyEncoding::Schnorr => PublicKeyEncoding::Schnorr,
+        };
+        TrustCoreKeySession::public_key(self, handle, encoding).map_err(shared_signing_error)
+    }
+
+    fn sign(
+        &self,
+        handle: nova_signing_api::SigningKeyHandle,
+        operation: nova_signing_api::SigningOperation,
+        payload: &[u8],
+    ) -> Result<Vec<u8>, nova_signing_api::SigningError> {
+        let handle = TrustCoreKeyHandle {
+            session_id: handle.session_id(),
+            key_id: handle.key_id(),
+        };
+        let result = match operation {
+            nova_signing_api::SigningOperation::Secp256k1Recoverable =>
+                TrustCoreKeySession::sign_secp256k1_recoverable(self, handle, payload).map(|v| v.to_vec()),
+            nova_signing_api::SigningOperation::EthereumRecoverable =>
+                TrustCoreKeySession::sign_ethereum_digest(self, handle, payload).map(|v| v.to_vec()),
+            nova_signing_api::SigningOperation::Ed25519 =>
+                TrustCoreKeySession::sign_ed25519(self, handle, payload),
+            nova_signing_api::SigningOperation::Schnorr =>
+                TrustCoreKeySession::sign_schnorr_digest(self, handle, payload),
+            nova_signing_api::SigningOperation::BitcoinEcdsaCompact =>
+                self.key(handle)
+                    .and_then(|key| key.sign_bitcoin_digest_rs(payload).map_err(KeySessionError::from))
+                    .map(|v| v.to_vec()),
+        };
+        result.map_err(shared_signing_error)
+    }
+
+    fn is_unlocked(&self) -> bool {
+        TrustCoreKeySession::is_unlocked(self)
+    }
+}
+
+
+#[cfg(test)]
+mod shared_signing_adapter_tests {
+    use super::*;
+    use nova_signing_api::{PublicKeyEncoding as SharedEncoding, SigningKeyHandle, SigningOperation, SigningSession};
+
+    #[test]
+    fn shared_api_signs_only_through_session_scoped_handles() {
+        let secret = (1u8..=32).collect::<Vec<_>>();
+        let mut session = TrustCoreKeySession::new_unlocked();
+        let trust_handle = session
+            .insert_derived_key(Zeroizing::new(secret), KeyCurve::Secp256k1)
+            .unwrap();
+        let handle = trust_handle.as_signing_handle();
+
+        let public_key = SigningSession::public_key(
+            &session,
+            handle,
+            SharedEncoding::Secp256k1Compressed,
+        ).unwrap();
+        assert_eq!(public_key.len(), 33);
+
+        let signature = SigningSession::sign(
+            &session,
+            handle,
+            SigningOperation::Secp256k1Recoverable,
+            &[9u8; 32],
+        ).unwrap();
+        assert_eq!(signature.len(), 65);
+        assert!(session.is_unlocked());
+
+        session.lock();
+        assert_eq!(
+            SigningSession::sign(&session, handle, SigningOperation::Secp256k1Recoverable, &[9u8; 32]),
+            Err(nova_signing_api::SigningError::Locked)
+        );
+    }
+
+    #[test]
+    fn shared_api_rejects_a_handle_from_another_session() {
+        let secret = (1u8..=32).collect::<Vec<_>>();
+        let mut first = TrustCoreKeySession::new_unlocked();
+        let handle = first
+            .insert_derived_key(Zeroizing::new(secret), KeyCurve::Secp256k1)
+            .unwrap()
+            .as_signing_handle();
+        let second = TrustCoreKeySession::new_unlocked();
+
+        assert_eq!(
+            SigningSession::public_key(&second, SigningKeyHandle::new(handle.session_id(), handle.key_id()), SharedEncoding::Secp256k1Compressed),
+            Err(nova_signing_api::SigningError::InvalidHandle)
+        );
     }
 }

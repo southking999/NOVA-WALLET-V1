@@ -7,6 +7,7 @@ description = "NOVA local-only cryptographic adapter over the pinned Trust Walle
 
 [dependencies]
 tw_keypair = { path = "../../third_party/trust-wallet-core/rust/tw_keypair" }
+nova-signing-api = { path = "../nova-signing-api" }
 zeroize = "1.8.2"
 
 [dev-dependencies]

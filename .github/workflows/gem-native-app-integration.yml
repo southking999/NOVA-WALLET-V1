@@ -1,0 +1,298 @@
+name: NOVA Gem native Android and iOS integration
+
+on:
+  pull_request:
+    branches: [main, feature/trust-core-rust-crypto-adapter]
+    paths:
+      - ".gitmodules"
+      - ".github/workflows/gem-native-app-integration.yml"
+      - "scripts/apply_gem_trust_core_overlay.py"
+      - "scripts/apply_unstoppable_gem_android_overlay.py"
+      - "scripts/apply_unstoppable_gem_ios_overlay.py"
+      - "packages/nova-trust-core/**"\n      - "packages/nova-signing-api/**"
+      - "third_party/gem-wallet"
+      - "third_party/trust-wallet-core"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-gem-native-${{ github.ref }}
+  # A newer commit supersedes stale native builds queued for scarce macOS runners.
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  SCCACHE_GHA_ENABLED: "true"
+  RUSTC_WRAPPER: sccache
+  GEM_COMMIT: "49603a31d38a5139ff5a8937c464f7bfb4a7d6f9"
+  TRUST_CORE_COMMIT: "71059267f03eaf5f4024da36aa9717857ebdadc7"
+
+jobs:
+  android-native:
+    name: Gem Android app + NOVA Trust Core signer overlay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout NOVA with all pinned source submodules
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify exact Gem and Trust Core revisions
+        shell: bash
+        run: |
+          test "$(git -C third_party/gem-wallet rev-parse HEAD)" = "$GEM_COMMIT"
+          test "$(git -C third_party/trust-wallet-core rev-parse HEAD)" = "$TRUST_CORE_COMMIT"
+          test "$(git -C apps/android-native/upstream rev-parse HEAD)" = "12f51833051b9616f5788dd1c0fad83faec2ad76"
+          test "$(git -C apps/ios-native/upstream rev-parse HEAD)" = "9e9891264094c102394f5e1a4326771f9c517bd9"
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          shared-key: gem-native-android
+          workspaces: "third_party/gem-wallet/core -> target"
+
+      - name: Configure sccache
+        uses: mozilla-actions/sccache-action@9e7fa8a12102821edf02ca5dbea1acd0f89a2696 # v0.0.10
+        with:
+          version: "v0.19.0"
+
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.50.0"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+
+      - name: Verify Android SDK availability
+        shell: bash
+        run: |
+          test -n "$ANDROID_HOME"
+          command -v sdkmanager
+          test -d "$ANDROID_HOME/platform-tools"
+
+      - name: Apply Trust Wallet Core as Gem's canonical signer
+        run: python scripts/apply_gem_trust_core_overlay.py
+
+      - name: Integrate Unstoppable seven-chain WalletKit into Gem Android
+        run: python scripts/apply_unstoppable_gem_android_overlay.py
+
+      - name: Install Gem Android toolchains
+        working-directory: third_party/gem-wallet/android
+        run: |
+          just install-toolchains
+          just install-ndk
+
+      # The NOVA overlay adds six local composite-build projects. Gem's upstream
+      # lock-check intentionally rejects the resulting lockfile delta; resolve and
+      # write the exact overlay graph first, then validate whitespace and build/test
+      # against that generated graph. The source commits and dependency versions are
+      # pinned above and by the upstream lockfiles.
+      - name: Enable core library desugaring required by Unstoppable WalletKit
+        working-directory: third_party/gem-wallet/android
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("app/build.gradle.kts")
+          source = path.read_text(encoding="utf-8")
+          marker = "NOVA-CORE-LIBRARY-DESUGARING"
+          lines = source.splitlines(keepends=True)
+
+          compile_indexes = [i for i, line in enumerate(lines) if line.strip() == "compileOptions {"]
+          dependency_indexes = [i for i, line in enumerate(lines) if line.strip() == "dependencies {"]
+
+          if marker not in source:
+              if len(compile_indexes) != 1:
+                  raise SystemExit(f"Expected exactly one app compileOptions block, found {len(compile_indexes)}")
+              if len(dependency_indexes) != 1:
+                  raise SystemExit(f"Expected exactly one app dependencies block, found {len(dependency_indexes)}")
+
+              ci = compile_indexes[0]
+              di = dependency_indexes[0]
+              compile_indent = lines[ci][:len(lines[ci]) - len(lines[ci].lstrip())] + "    "
+              dependency_indent = lines[di][:len(lines[di]) - len(lines[di].lstrip())] + "    "
+              lines.insert(ci + 1, compile_indent + "isCoreLibraryDesugaringEnabled = true // NOVA-CORE-LIBRARY-DESUGARING\n")
+              if di > ci:
+                  di += 1
+              lines.insert(di + 1, dependency_indent + 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5") // NOVA-CORE-LIBRARY-DESUGARING\n')
+              path.write_text("".join(lines), encoding="utf-8", newline="\n")
+          elif (
+              "isCoreLibraryDesugaringEnabled = true" not in source
+              or 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' not in source
+          ):
+              raise SystemExit("NOVA desugaring marker exists but its compile option/dependency is incomplete")
+
+          print("PASS: core library desugaring is enabled for the Gem host app")
+          PY
+
+      - name: Diagnose conflicting Android runtime dependencies
+        working-directory: third_party/gem-wallet/android
+        run: |
+          # DependencyInsight must resolve the merged graph without stale strict lock state.
+          rm -f app/gradle.lockfile buildscript-gradle.lockfile
+          set +e
+          set -o pipefail
+          ./gradlew --no-configuration-cache --write-locks :app:dependencies \
+            --configuration googleDebugRuntimeClasspath --console=plain --warning-mode=all --stacktrace 2>&1 \
+            | tee /tmp/nova-runtime-dependencies.txt
+          status=${PIPESTATUS[0]}
+          echo "NOVA_DEPENDENCY_TREE_EXIT_CODE=${status}"
+          if [ "${status}" -ne 0 ]; then
+            echo "===== Captured dependency report (including failure context) ====="
+            cat /tmp/nova-runtime-dependencies.txt
+            exit "${status}"
+          fi
+          for dependency in \
+            com.google.protobuf:protobuf-java \
+            com.google.protobuf:protobuf-javalite \
+            org.bouncycastle:bcprov-jdk15on \
+            org.bouncycastle:bcprov-jdk15to18 \
+            org.bouncycastle:bcprov-jdk18on; do
+            echo "===== dependencyInsight: ${dependency} ====="
+            ./gradlew --no-configuration-cache --write-locks :app:dependencyInsight \
+              --configuration googleDebugRuntimeClasspath --dependency "${dependency}" \
+              --console=plain --warning-mode=all --stacktrace
+            status=$?
+            echo "NOVA_DEPENDENCY_INSIGHT_EXIT_CODE[${dependency}]=${status}"
+            if [ "${status}" -ne 0 ]; then exit "${status}"; fi
+          done
+
+      - name: Build Gem app and generate complete variant lock state
+        working-directory: third_party/gem-wallet/android
+        run: |
+          # Resolve the exact app/test variants while writing dependency locks.
+          # A generic :app:dependencies report does not resolve googleDebugCompileClasspath,
+          # which strict dependency locking requires for the actual build.
+          rm -f app/gradle.lockfile buildscript-gradle.lockfile
+          ./gradlew --warning-mode=all --write-locks --continue \
+            assembleGoogleDebug testGoogleDebugUnitTest testDebugUnitTest
+          git diff --check -- app/gradle.lockfile buildscript-gradle.lockfile
+          test -s app/gradle.lockfile
+          test -s buildscript-gradle.lockfile
+
+      - name: Publish Android CI summary
+        if: always()
+        run: |
+          echo "Gem Android CI completed. This is an upstream-derived NOVA integration build, not a signed release APK." >> "$GITHUB_STEP_SUMMARY"
+
+  ios-native:
+    name: Gem iOS app + NOVA Trust Core signer overlay
+    runs-on: xcode-27
+    timeout-minutes: 150
+    env:
+      SIMULATOR_OS: "27.0"
+    steps:
+      - name: Checkout NOVA with all pinned source submodules
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify exact Gem and Trust Core revisions
+        shell: bash
+        run: |
+          test "$(git -C third_party/gem-wallet rev-parse HEAD)" = "$GEM_COMMIT"
+          test "$(git -C third_party/trust-wallet-core rev-parse HEAD)" = "$TRUST_CORE_COMMIT"
+          test "$(git -C apps/ios-native/upstream rev-parse HEAD)" = "9e9891264094c102394f5e1a4326771f9c517bd9"
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          shared-key: gem-native-ios
+          workspaces: "third_party/gem-wallet/core -> target"
+
+      - name: Configure sccache
+        uses: mozilla-actions/sccache-action@9e7fa8a12102821edf02ca5dbea1acd0f89a2696 # v0.0.10
+        with:
+          version: "v0.19.0"
+
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.50.0"
+
+      - name: Select and verify Xcode 27
+        shell: bash
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Apply Trust Wallet Core as Gem's canonical signer
+        run: python scripts/apply_gem_trust_core_overlay.py
+
+      - name: Integrate Unstoppable WalletCore into Gem iOS
+        run: python scripts/apply_unstoppable_gem_ios_overlay.py
+
+      - name: Install Gem iOS toolchains
+        working-directory: third_party/gem-wallet/ios
+        run: just install-toolchains
+
+      - name: Build Gemstone for iOS simulator
+        working-directory: third_party/gem-wallet/ios
+        env:
+          GEMSTONE_IOS_TARGETS: "aarch64-apple-ios-sim"
+        run: just generate-stone
+
+      # Gem's GRDB fork carries SQLite snapshot / GRDBSQLite behavior required by Gem.
+      # Redirect all Unstoppable transitive references to groue/GRDB.swift to this
+      # exact Gem fork so SwiftPM resolves one GRDB package/target instead of two.
+      # Keep the fork's original Package.swift and products intact; the subsequent
+      # full app build and simulator tests are the API-compatibility gate.
+      - name: Unify iOS GRDB on Gem's SQLite-capable fork
+        working-directory: third_party/gem-wallet/ios
+        shell: bash
+        run: |
+          swift package config set-mirror \
+            --original https://github.com/groue/GRDB.swift.git \
+            --mirror https://github.com/gemwalletcom/GRDB.swift.git
+          swift package config set-mirror \
+            --original https://github.com/groue/GRDB.swift \
+            --mirror https://github.com/gemwalletcom/GRDB.swift.git
+          cat "$HOME/.swiftpm/configuration/mirrors.json"
+
+      - name: Resolve Gem iOS dependencies
+        working-directory: third_party/gem-wallet/ios
+        run: just spm-resolve
+
+      - name: Build Gem iOS app for testing
+        working-directory: third_party/gem-wallet/ios
+        run: just build-for-testing
+
+      - name: Run Gem iOS simulator tests
+        working-directory: third_party/gem-wallet/ios
+        run: just test-without-building
+
+      - name: Publish iOS CI summary
+        if: always()
+        run: |
+          echo "Gem iOS simulator CI completed. This is an upstream-derived NOVA integration build, not a signed App Store archive." >> "$GITHUB_STEP_SUMMARY"

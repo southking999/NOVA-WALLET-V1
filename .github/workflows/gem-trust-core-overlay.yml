@@ -1,0 +1,68 @@
+name: NOVA Gem signer Trust Core overlay
+
+on:
+  pull_request:
+    branches: [main, feature/trust-core-rust-crypto-adapter]
+    paths:
+      - "scripts/apply_gem_trust_core_overlay.py"
+      - "packages/nova-trust-core/**"
+      - "third_party/gem-wallet"
+      - "third_party/trust-wallet-core"
+      - ".github/workflows/gem-trust-core-overlay.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-gem-trust-core-overlay-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test-gem-signer-overlay:
+    name: Apply guarded overlay and test Gem signers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout NOVA and exact upstream sources
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Verify exact upstream commits
+        shell: bash
+        run: |
+          test "$(git -C third_party/gem-wallet rev-parse HEAD)" = "49603a31d38a5139ff5a8937c464f7bfb4a7d6f9"
+          test "$(git -C third_party/trust-wallet-core rev-parse HEAD)" = "71059267f03eaf5f4024da36aa9717857ebdadc7"
+
+      - name: Test NOVA Trust Core opaque key session
+        run: cargo test --manifest-path packages/nova-trust-core/Cargo.toml
+
+      - name: Apply NOVA Trust Core signer overlay to Gem
+        run: python scripts/apply_gem_trust_core_overlay.py
+
+      - name: Format check for Gem core workspace
+        run: cargo fmt --manifest-path third_party/gem-wallet/core/Cargo.toml -- --check
+
+      - name: Test common signer crate
+        run: cargo test --manifest-path third_party/gem-wallet/core/Cargo.toml -p signer
+
+      - name: Test seven-chain dependent signer paths
+        run: cargo test --manifest-path third_party/gem-wallet/core/Cargo.toml -p gem_bitcoin -p gem_evm -p gem_tron -p gem_xrp -p gem_solana -p gem_stellar -p gem_zcash
+
+      - name: Test Gemstone Vault to Trust Core key-session lifecycle
+        run: cargo test --manifest-path third_party/gem-wallet/core/Cargo.toml -p gemstone nova_trust_core_session_tests
+
+      - name: Clippy common signer and target chain crates
+        run: cargo clippy --manifest-path third_party/gem-wallet/core/Cargo.toml -p signer -p gem_bitcoin -p gem_evm -p gem_tron -p gem_xrp -p gem_solana -p gem_stellar -p gem_zcash --all-targets -- -D warnings
