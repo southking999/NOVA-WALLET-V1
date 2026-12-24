@@ -76,7 +76,7 @@ impl fmt::Display for SigningError {
 impl std::error::Error for SigningError {}
 
 /// Local session contract. Implementations must never export private-key bytes.
-pub trait SigningSession: Send + Sync {
+pub trait SigningSession {
     fn public_key(
         &self,
         handle: SigningKeyHandle,
