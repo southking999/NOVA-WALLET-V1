@@ -76,6 +76,9 @@ impl fmt::Display for SigningError {
 impl std::error::Error for SigningError {}
 
 /// Local session contract. Implementations must never export private-key bytes.
+/// Implementations must reject stale/foreign handles and make every subsequent
+/// operation fail after `lock` has revoked the owning session. Platform wrappers
+/// are responsible for serializing lock/switch events against in-flight signing.
 pub trait SigningSession {
     fn public_key(
         &self,
